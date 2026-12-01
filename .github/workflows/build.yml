@@ -100,7 +100,7 @@ jobs:
 
   build-macos:
     name: macos (arm64 / x64)
-    runs-on: macos-latest
+    runs-on: macos-15-intel
 
     steps:
       - name: 检出代码
@@ -160,12 +160,12 @@ jobs:
           done
           ls -lh release_artifacts/
 
-      - name: 冒烟测试 macOS arm64 产物
+      - name: 冒烟测试 macOS x64 产物
         if: github.event_name != 'pull_request'
         shell: bash
         run: |
-          SCANBMC_GUI_SMOKE=1 "publish/bundle-osx-arm64/ScanBMC.app/Contents/MacOS/ScanBMC"
-          "publish/cli-osx-arm64/scanbmc-cli" --version
+          SCANBMC_GUI_SMOKE=1 "publish/bundle-osx-x64/ScanBMC.app/Contents/MacOS/ScanBMC"
+          "publish/cli-osx-x64/scanbmc-cli" --version
 
       - name: 上传 macOS 构建产物
         if: github.event_name != 'pull_request'
