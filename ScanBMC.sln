@@ -8,6 +8,8 @@ Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "ScanBMC.App", "src\ScanBMC.
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "ScanBMC.Core.Tests", "tests\ScanBMC.Core.Tests\ScanBMC.Core.Tests.csproj", "{B4C5D6E7-3333-4A33-9A33-000000000003}"
 EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "ScanBMC.Cli", "src\ScanBMC.Cli\ScanBMC.Cli.csproj", "{B4C5D6E7-4444-4A44-9A44-000000000004}"
+EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
 		Debug|Any CPU = Debug|Any CPU
@@ -26,5 +28,9 @@ Global
 		{B4C5D6E7-3333-4A33-9A33-000000000003}.Debug|Any CPU.Build.0 = Debug|Any CPU
 		{B4C5D6E7-3333-4A33-9A33-000000000003}.Release|Any CPU.ActiveCfg = Release|Any CPU
 		{B4C5D6E7-3333-4A33-9A33-000000000003}.Release|Any CPU.Build.0 = Release|Any CPU
+		{B4C5D6E7-4444-4A44-9A44-000000000004}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{B4C5D6E7-4444-4A44-9A44-000000000004}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{B4C5D6E7-4444-4A44-9A44-000000000004}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{B4C5D6E7-4444-4A44-9A44-000000000004}.Release|Any CPU.Build.0 = Release|Any CPU
 	EndGlobalSection
 EndGlobal

@@ -361,7 +361,7 @@ public static partial class NetworkDiscovery
         return ports.ToList();
     }
 
-    /// <summary>直接使用 .NET 原生 NetworkInterface API 检测本机活动 IPv4 网段（精确获取真实掩码，无需解析 ipconfig 文本）。</summary>
+    /// <summary>直接使用 .NET 原生 NetworkInterface API 检测本机活动 IPv4 网段（精确获取真实掩码，无需解析 ipconfig/ifconfig 文本）。</summary>
     public static List<IPv4Cidr> DetectLocalNetworks()
     {
         var result = new List<IPv4Cidr>();
@@ -369,33 +369,68 @@ public static partial class NetworkDiscovery
         {
             foreach (var ni in NetworkInterface.GetAllNetworkInterfaces())
             {
-                if (ni.OperationalStatus != OperationalStatus.Up) continue;
-                if (ni.NetworkInterfaceType == NetworkInterfaceType.Loopback) continue;
-
-                foreach (var ua in ni.GetIPProperties().UnicastAddresses)
+                try
                 {
-                    if (ua.Address.AddressFamily != AddressFamily.InterNetwork) continue;
-                    int prefix = ua.PrefixLength;
-                    if (prefix is <= 0 or >= 31) continue;
+                    if (ni.OperationalStatus != OperationalStatus.Up) continue;
+                    if (ni.NetworkInterfaceType == NetworkInterfaceType.Loopback) continue;
 
-                    uint mask = ~((1u << (32 - prefix)) - 1u);
-                    uint net = IpToUInt(ua.Address) & mask;
-                    var cidr = new IPv4Cidr(net, prefix);
-                    if (cidr.IsLoopback || cidr.IsLinkLocal) continue;
-                    if (!result.Contains(cidr))
-                        result.Add(cidr);
+                    var props = ni.GetIPProperties();
+                    foreach (var ua in props.UnicastAddresses)
+                    {
+                        try
+                        {
+                            if (ua.Address.AddressFamily != AddressFamily.InterNetwork) continue;
+                            int prefix = ua.PrefixLength;
+                            if (prefix is <= 0 or >= 31) continue;
+
+                            uint mask = ~((1u << (32 - prefix)) - 1u);
+                            uint net = IpToUInt(ua.Address) & mask;
+                            var cidr = new IPv4Cidr(net, prefix);
+                            if (cidr.IsLoopback || cidr.IsLinkLocal) continue;
+                            if (!result.Contains(cidr))
+                                result.Add(cidr);
+                        }
+                        catch
+                        {
+                            // 忽略单条地址属性异常（如部分虚拟网卡无有效 PrefixLength）
+                        }
+                    }
+                }
+                catch
+                {
+                    // 忽略单个网卡枚举异常（如 macOS utun/awdl0 或 Linux 容器虚拟接口）
                 }
             }
         }
         catch
         {
-            // 忽略网卡枚举异常，尝试兜底
+            // 忽略网卡枚举全局异常，尝试兜底
         }
         return result;
     }
 
     [GeneratedRegex(@"\b(\d{1,3}\.\d{1,3}\.\d{1,3}\.\d{1,3})\b")]
     private static partial Regex Ipv4Regex();
+
+    private static bool TryExtractValidNeighborIp(string token, out string normalized)
+    {
+        normalized = "";
+        if (!TryParseStrictIPv4(token, out var addr))
+            return false;
+
+        uint v = IpToUInt(addr);
+        // 过滤未指定 (0.0.0.0)、回环 (127.0.0.0/8)、多播 (224.0.0.0/4) 与受限广播 (255.255.255.255)
+        if (v == 0 ||
+            (v & 0xFF000000u) == 0x7F000000u ||
+            (v & 0xF0000000u) == 0xE0000000u ||
+            v == 0xFFFFFFFFu)
+        {
+            return false;
+        }
+
+        normalized = addr.ToString();
+        return true;
+    }
 
     public static List<string> ParseArpOutput(string output)
     {
@@ -405,38 +440,95 @@ public static partial class NetworkDiscovery
         {
             var trimmed = line.TrimStart();
             if (trimmed.StartsWith("Interface:", StringComparison.OrdinalIgnoreCase) ||
-                trimmed.StartsWith("接口:", StringComparison.Ordinal))
+                trimmed.StartsWith("接口:", StringComparison.Ordinal) ||
+                trimmed.Contains("incomplete", StringComparison.OrdinalIgnoreCase))
             {
                 continue;
             }
             foreach (Match m in Ipv4Regex().Matches(line))
             {
                 var token = m.Groups[1].Value;
-                if (!IPAddress.TryParse(token, out var addr) || addr.AddressFamily != AddressFamily.InterNetwork)
+                if (!TryExtractValidNeighborIp(token, out var ip))
                     continue;
-                uint v = IpToUInt(addr);
-                // 过滤多播 (224.0.0.0/4) 与受限广播 (255.255.255.255)
-                if ((v & 0xF0000000u) == 0xE0000000u || v == 0xFFFFFFFFu)
-                    continue;
-                if (dedup.Add(token))
-                    seen.Add(token);
+                if (dedup.Add(ip))
+                    seen.Add(ip);
             }
         }
         return seen;
     }
 
-    public static async Task<List<string>> GetArpNeighborsAsync(CancellationToken ct = default)
+    public static List<string> ParseProcNetArp(string content)
+    {
+        var seen = new List<string>();
+        var dedup = new HashSet<string>();
+        bool firstLine = true;
+        foreach (var rawLine in content.Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries))
+        {
+            var line = rawLine.Trim();
+            if (line.Length == 0) continue;
+            if (firstLine)
+            {
+                firstLine = false;
+                if (line.StartsWith("IP address", StringComparison.OrdinalIgnoreCase))
+                    continue;
+            }
+
+            var cols = line.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries);
+            if (cols.Length < 4) continue;
+
+            // /proc/net/arp: IP HW_type Flags HW_address Mask Device
+            if (cols[2].Equals("0x0", StringComparison.OrdinalIgnoreCase)) continue;
+            if (cols[3] == "00:00:00:00:00:00") continue;
+
+            if (TryExtractValidNeighborIp(cols[0], out var ip) && dedup.Add(ip))
+                seen.Add(ip);
+        }
+        return seen;
+    }
+
+    public static List<string> ParseIpNeighOutput(string output)
+    {
+        var seen = new List<string>();
+        var dedup = new HashSet<string>();
+        foreach (var rawLine in output.Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries))
+        {
+            var line = rawLine.Trim();
+            if (line.Length == 0) continue;
+
+            var cols = line.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries);
+            if (cols.Length == 0) continue;
+
+            bool invalidState = false;
+            for (int i = 1; i < cols.Length; i++)
+            {
+                if (cols[i].Equals("FAILED", StringComparison.OrdinalIgnoreCase) ||
+                    cols[i].Equals("INCOMPLETE", StringComparison.OrdinalIgnoreCase))
+                {
+                    invalidState = true;
+                    break;
+                }
+            }
+            if (invalidState) continue;
+
+            if (TryExtractValidNeighborIp(cols[0], out var ip) && dedup.Add(ip))
+                seen.Add(ip);
+        }
+        return seen;
+    }
+
+    private static async Task<string?> RunCommandCaptureAsync(string fileName, string arguments, CancellationToken ct)
     {
         try
         {
-            var psi = new ProcessStartInfo("arp", "-a")
+            var psi = new ProcessStartInfo(fileName, arguments)
             {
                 RedirectStandardOutput = true,
+                RedirectStandardError = true,
                 UseShellExecute = false,
                 CreateNoWindow = true,
             };
             using var proc = Process.Start(psi);
-            if (proc is null) return new List<string>();
+            if (proc is null) return null;
 
             using var timeoutCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
             timeoutCts.CancelAfter(TimeSpan.FromSeconds(5));
@@ -444,18 +536,61 @@ public static partial class NetworkDiscovery
             {
                 string output = await proc.StandardOutput.ReadToEndAsync(timeoutCts.Token).ConfigureAwait(false);
                 await proc.WaitForExitAsync(timeoutCts.Token).ConfigureAwait(false);
-                return ParseArpOutput(output);
+                return output;
             }
             catch
             {
                 try { if (!proc.HasExited) proc.Kill(); } catch { }
-                return new List<string>();
+                return null;
             }
         }
         catch
         {
-            return new List<string>();
+            return null;
         }
+    }
+
+    public static async Task<List<string>> GetArpNeighborsAsync(CancellationToken ct = default)
+    {
+        if (OperatingSystem.IsLinux())
+        {
+            try
+            {
+                if (File.Exists("/proc/net/arp"))
+                {
+                    string procArp = await File.ReadAllTextAsync("/proc/net/arp", ct).ConfigureAwait(false);
+                    var fromProc = ParseProcNetArp(procArp);
+                    if (fromProc.Count > 0)
+                        return fromProc;
+                }
+            }
+            catch
+            {
+                // 回退到 ip neigh / arp
+            }
+
+            string? ipNeigh = await RunCommandCaptureAsync("ip", "-4 neigh show", ct).ConfigureAwait(false);
+            if (!string.IsNullOrWhiteSpace(ipNeigh))
+            {
+                var fromIp = ParseIpNeighOutput(ipNeigh);
+                if (fromIp.Count > 0)
+                    return fromIp;
+            }
+
+            string? linuxArp = await RunCommandCaptureAsync("arp", "-an", ct).ConfigureAwait(false);
+            return string.IsNullOrWhiteSpace(linuxArp) ? new List<string>() : ParseArpOutput(linuxArp);
+        }
+
+        if (OperatingSystem.IsMacOS())
+        {
+            string? macArp = await RunCommandCaptureAsync("/usr/sbin/arp", "-an", ct).ConfigureAwait(false);
+            if (string.IsNullOrWhiteSpace(macArp))
+                macArp = await RunCommandCaptureAsync("arp", "-an", ct).ConfigureAwait(false);
+            return string.IsNullOrWhiteSpace(macArp) ? new List<string>() : ParseArpOutput(macArp);
+        }
+
+        string? winArp = await RunCommandCaptureAsync("arp", "-a", ct).ConfigureAwait(false);
+        return string.IsNullOrWhiteSpace(winArp) ? new List<string>() : ParseArpOutput(winArp);
     }
 
     public static List<string> GetArpNeighbors() =>

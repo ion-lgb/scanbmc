@@ -166,7 +166,7 @@ public static class Scanner
                     stats?.AddSocketError(ex.SocketErrorCode);
                     return (null, true);
                 }
-                if (ex.SocketErrorCode == SocketError.ConnectionReset)
+                if (ex.SocketErrorCode is SocketError.ConnectionReset or SocketError.ConnectionRefused)
                     return (null, true);
                 if (attempt < retries) continue;
                 return (null, false);
@@ -203,10 +203,12 @@ public static class Scanner
                 probeItems.Add(("tcp", ip, port));
         }
 
+        PlatformRuntime.TryRaiseFileDescriptorLimit();
+
         int total1 = probeItems.Count;
         int done1 = 0;
         int reportStep1 = Math.Max(4, total1 / 200);
-        int maxConcurrency = Math.Max(1, config.Concurrency);
+        int maxConcurrency = PlatformRuntime.GetSafeConcurrency(Math.Max(1, config.Concurrency));
 
         using (var sem = new SemaphoreSlim(maxConcurrency, maxConcurrency))
         {

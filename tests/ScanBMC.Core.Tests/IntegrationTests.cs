@@ -1,5 +1,8 @@
 using System.Net;
+using System.Net.Security;
 using System.Net.Sockets;
+using System.Security.Cryptography;
+using System.Security.Cryptography.X509Certificates;
 using System.Text;
 using ScanBMC.Core;
 using Xunit;
@@ -165,6 +168,77 @@ public class IntegrationTests
             Assert.Equal(200, resp!.Status);
             Assert.Contains("1.15.0", resp.Body);
             Assert.True(sw.Elapsed < TimeSpan.FromSeconds(1.5), $"预期收到 Content-Length 完整正文后立刻返回，实际耗时 {sw.Elapsed.TotalMilliseconds:F0}ms");
+        }
+        finally
+        {
+            cts.Cancel();
+            listener.Stop();
+            await serverTask;
+        }
+    }
+
+    [Fact]
+    public async Task SendRequestAsync_HandlesSelfSignedHttpsAndExtractsCert()
+    {
+        using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+        using var rsa = RSA.Create(2048);
+        var certReq = new CertificateRequest("CN=bmc-https-test.local", rsa, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1);
+        using var ephemeralCert = certReq.CreateSelfSigned(DateTimeOffset.UtcNow.AddDays(-1), DateTimeOffset.UtcNow.AddDays(90));
+        byte[] pfxBytes = ephemeralCert.Export(X509ContentType.Pfx);
+        using var serverCert = new X509Certificate2(pfxBytes, "", X509KeyStorageFlags.Exportable);
+
+        var listener = new TcpListener(IPAddress.Loopback, 0);
+        listener.Start();
+        int port = ((IPEndPoint)listener.LocalEndpoint).Port;
+
+        var serverTask = Task.Run(async () =>
+        {
+            while (!cts.IsCancellationRequested)
+            {
+                TcpClient client;
+                try
+                {
+                    client = await listener.AcceptTcpClientAsync(cts.Token);
+                }
+                catch
+                {
+                    break;
+                }
+
+                _ = Task.Run(async () =>
+                {
+                    try
+                    {
+                        using (client)
+                        using (var ssl = new SslStream(client.GetStream(), leaveInnerStreamOpen: false))
+                        {
+                            await ssl.AuthenticateAsServerAsync(serverCert, clientCertificateRequired: false, checkCertificateRevocation: false);
+                            byte[] buf = new byte[512];
+                            _ = await ssl.ReadAsync(buf, cts.Token);
+                            string body = "{\"@odata.type\":\"#ServiceRoot.v1_5_0.ServiceRoot\",\"RedfishVersion\":\"1.14.0\",\"Vendor\":\"Lenovo\"}";
+                            string resp =
+                                $"HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {Encoding.UTF8.GetByteCount(body)}\r\nConnection: close\r\n\r\n{body}";
+                            await ssl.WriteAsync(Encoding.UTF8.GetBytes(resp), cts.Token);
+                            await ssl.FlushAsync(cts.Token);
+                        }
+                    }
+                    catch
+                    {
+                    }
+                });
+            }
+        });
+
+        try
+        {
+            var rf = await HttpProbe.ProbeRedfishAsync("127.0.0.1", port, tls: true, TimeSpan.FromSeconds(3), retries: 0, cts.Token);
+            Assert.NotNull(rf);
+            Assert.Equal(200, rf!.Status);
+            Assert.Equal("1.14.0", rf.Version);
+            Assert.Equal("Lenovo", rf.Vendor);
+            Assert.NotNull(rf.Cert);
+            Assert.Equal("bmc-https-test.local", rf.Cert!.SubjectCn);
+            Assert.False(rf.Cert.Expired);
         }
         finally
         {

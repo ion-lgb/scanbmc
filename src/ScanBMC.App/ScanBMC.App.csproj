@@ -2,19 +2,30 @@
 
   <PropertyGroup>
     <OutputType>WinExe</OutputType>
-    <TargetFramework>net8.0-windows</TargetFramework>
+    <TargetFramework>net8.0</TargetFramework>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
-    <UseWPF>true</UseWPF>
+    <BuiltInComInteropSupport>true</BuiltInComInteropSupport>
+    <AvaloniaUseCompiledBindingsByDefault>true</AvaloniaUseCompiledBindingsByDefault>
     <AssemblyName>ScanBMC</AssemblyName>
     <RootNamespace>ScanBMC.App</RootNamespace>
     <Product>ScanBMC</Product>
-    <Description>Read-only LAN BMC discovery tool for Windows</Description>
+    <Description>Cross-platform read-only LAN BMC discovery tool for Windows, macOS, and Linux</Description>
     <ApplicationIcon>Assets\scanbmc.ico</ApplicationIcon>
+    <AvaloniaVersion>11.3.0</AvaloniaVersion>
   </PropertyGroup>
 
   <ItemGroup>
-    <Resource Include="Assets\scanbmc.ico" />
+    <AvaloniaResource Include="Assets\**" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Avalonia" Version="$(AvaloniaVersion)" />
+    <PackageReference Include="Avalonia.Desktop" Version="$(AvaloniaVersion)" />
+    <PackageReference Include="Avalonia.Themes.Fluent" Version="$(AvaloniaVersion)" />
+    <PackageReference Include="Avalonia.Fonts.Inter" Version="$(AvaloniaVersion)" />
+    <PackageReference Include="Avalonia.Controls.DataGrid" Version="$(AvaloniaVersion)" />
+    <PackageReference Include="Avalonia.Diagnostics" Version="$(AvaloniaVersion)" Condition="'$(Configuration)' == 'Debug'" PrivateAssets="All" />
   </ItemGroup>
 
   <ItemGroup>

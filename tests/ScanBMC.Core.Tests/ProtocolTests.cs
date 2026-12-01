@@ -3,6 +3,7 @@ using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
 using System.Text;
 using System.Text.Json;
+using ScanBMC.Cli;
 using ScanBMC.Core;
 using Xunit;
 
@@ -382,5 +383,97 @@ public class ProtocolTests
         Assert.False(string.IsNullOrWhiteSpace(ScanConstants.Version));
         Assert.DoesNotContain('+', ScanConstants.Version);
         Assert.Matches(@"^\d+\.\d+\.\d+", ScanConstants.Version);
+    }
+
+    [Fact]
+    public void ParseProcNetArp_ExtractsCompleteEntriesAndSkipsIncompleteAndZeroMac()
+    {
+        string procArp = """
+            IP address       HW type     Flags       HW address            Mask     Device
+            192.168.1.1      0x1         0x2         aa:bb:cc:dd:ee:ff     *        eth0
+            192.168.1.2      0x1         0x0         00:00:00:00:00:00     *        eth0
+            192.168.1.3      0x1         0x2         00:00:00:00:00:00     *        eth0
+            10.0.0.5         0x1         0x6         11:22:33:44:55:66     *        eno1
+            127.0.0.1        0x1         0x2         aa:bb:cc:dd:ee:00     *        lo
+            224.0.0.22       0x1         0x2         01:00:5e:00:00:16     *        eth0
+            """;
+
+        var ips = NetworkDiscovery.ParseProcNetArp(procArp);
+        Assert.Equal(new[] { "192.168.1.1", "10.0.0.5" }, ips);
+    }
+
+    [Fact]
+    public void ParseIpNeighOutput_ExtractsValidNeighborsAndSkipsFailedOrIncomplete()
+    {
+        string ipNeigh = """
+            192.168.10.1 dev eth0 lladdr aa:bb:cc:dd:ee:ff REACHABLE
+            192.168.10.2 dev eth0 FAILED
+            192.168.10.3 dev eth0 INCOMPLETE
+            10.20.0.8 dev bond0 lladdr 11:22:33:44:55:66 STALE
+            127.0.0.1 dev lo lladdr 00:00:00:00:00:00 PERMANENT
+            """;
+
+        var ips = NetworkDiscovery.ParseIpNeighOutput(ipNeigh);
+        Assert.Equal(new[] { "192.168.10.1", "10.20.0.8" }, ips);
+    }
+
+    [Fact]
+    public void ParseArpOutput_HandlesMacOsAndFiltersIncompleteAndLoopback()
+    {
+        string macArp = """
+            ? (192.168.1.1) at aa:bb:cc:dd:ee:ff on en0 ifscope [ethernet]
+            ? (192.168.1.88) at (incomplete) on en0 ifscope [ethernet]
+            ? (127.0.0.1) at 1:2:3:4:5:6 on lo0 [loopback]
+            ? (224.0.0.251) at 1:0:5e:0:0:fb on en0 ifscope permanent [ethernet]
+            ? (10.10.2.5) at 11:22:33:44:55:66 on en1 ifscope [ethernet]
+            """;
+
+        var ips = NetworkDiscovery.ParseArpOutput(macArp);
+        Assert.Equal(new[] { "192.168.1.1", "10.10.2.5" }, ips);
+    }
+
+    [Fact]
+    public void PlatformRuntime_SafeConcurrencyAndFdLimitDoNotThrow()
+    {
+        _ = PlatformRuntime.TryRaiseFileDescriptorLimit();
+        int safe = PlatformRuntime.GetSafeConcurrency(256);
+        Assert.InRange(safe, 1, 256);
+        Assert.Equal(1, PlatformRuntime.GetSafeConcurrency(0));
+    }
+
+    [Fact]
+    public void CliOptions_ParsesFlagsAndRejectsInvalidArguments()
+    {
+        var opts = CliOptions.Parse(new[]
+        {
+            "192.168.1.0/24,10.0.0.1-5",
+            "-x", "192.168.1.1",
+            "-p", "80,443,623",
+            "-c", "64",
+            "--timeout", "1.5",
+            "--retries", "2",
+            "--arp-only",
+            "--no-udp",
+            "--format", "json",
+            "-o", "out.json",
+            "-q",
+        });
+
+        Assert.Equal(new[] { "192.168.1.0/24", "10.0.0.1-5" }, opts.Targets);
+        Assert.Equal(new[] { "192.168.1.1" }, opts.Excludes);
+        Assert.Equal("80,443,623", opts.PortsSpec);
+        Assert.Equal(64, opts.Concurrency);
+        Assert.Equal(1.5, opts.TimeoutSeconds);
+        Assert.Equal(2, opts.Retries);
+        Assert.True(opts.ArpOnly);
+        Assert.False(opts.EnableUdp);
+        Assert.Equal(OutputFormat.Json, opts.Format);
+        Assert.Equal("out.json", opts.OutputPath);
+        Assert.True(opts.Quiet);
+
+        Assert.Throws<FormatException>(() => CliOptions.Parse(new[] { "--unknown-flag" }));
+        Assert.Throws<FormatException>(() => CliOptions.Parse(new[] { "--all", "--warnings-only" }));
+        Assert.Throws<FormatException>(() => CliOptions.Parse(new[] { "--concurrency", "99999" }));
+        Assert.Throws<FormatException>(() => CliOptions.Parse(new[] { "--format", "yaml" }));
     }
 }

@@ -1,0 +1,46 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        x:Class="ScanBMC.App.Dialogs.MessageDialog"
+        Width="440"
+        SizeToContent="Height"
+        CanResize="False"
+        WindowStartupLocation="CenterOwner"
+        Background="#FFFFFF"
+        FontFamily="{StaticResource UiFontFamily}"
+        FontSize="13">
+
+    <StackPanel Margin="20,18,20,16" Spacing="16">
+        <Grid ColumnDefinitions="Auto,*">
+            <Border x:Name="IconBadge"
+                    Grid.Column="0"
+                    Width="28" Height="28"
+                    CornerRadius="14"
+                    VerticalAlignment="Top"
+                    Margin="0,1,12,0">
+                <TextBlock x:Name="IconGlyph"
+                           HorizontalAlignment="Center"
+                           VerticalAlignment="Center"
+                           FontSize="14"
+                           FontWeight="Bold"
+                           Foreground="#FFFFFF"/>
+            </Border>
+
+            <TextBlock x:Name="MessageText"
+                       Grid.Column="1"
+                       TextWrapping="Wrap"
+                       Foreground="{StaticResource TextPrimaryBrush}"
+                       LineHeight="20"
+                       VerticalAlignment="Center"/>
+        </Grid>
+
+        <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+            <Button x:Name="OkButton"
+                    Content="确定"
+                    Classes="primary"
+                    MinWidth="84"
+                    IsDefault="True"
+                    IsCancel="True"
+                    Click="OkButton_Click"/>
+        </StackPanel>
+    </StackPanel>
+</Window>

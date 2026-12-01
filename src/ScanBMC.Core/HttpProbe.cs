@@ -164,11 +164,34 @@ public static partial class HttpProbe
         TimeSpan timeout,
         CancellationToken ct)
     {
+        var deadline = DateTime.UtcNow + timeout;
+        var (resp, tlsFailed) = await SendRequestOnceAsync(ip, port, tls, legacyTlsFallback: false, path, timeout, ct)
+            .ConfigureAwait(false);
+        if (resp is not null || !tls || !tlsFailed || ct.IsCancellationRequested)
+            return resp;
+
+        var remain = deadline - DateTime.UtcNow;
+        var fallbackTimeout = remain > TimeSpan.FromMilliseconds(300) ? remain : TimeSpan.FromMilliseconds(300);
+        var (fallbackResp, _) = await SendRequestOnceAsync(ip, port, tls: true, legacyTlsFallback: true, path, fallbackTimeout, ct)
+            .ConfigureAwait(false);
+        return fallbackResp;
+    }
+
+    private static async Task<(RawHttpResponse? Response, bool TlsHandshakeFailed)> SendRequestOnceAsync(
+        string ip,
+        int port,
+        bool tls,
+        bool legacyTlsFallback,
+        string path,
+        TimeSpan timeout,
+        CancellationToken ct)
+    {
         using var linked = CancellationTokenSource.CreateLinkedTokenSource(ct);
         linked.CancelAfter(timeout);
 
         using var tcp = new TcpClient(AddressFamily.InterNetwork);
         SslStream? ssl = null;
+        bool tlsAuthenticating = false;
         try
         {
             await tcp.ConnectAsync(ip, port, linked.Token).ConfigureAwait(false);
@@ -182,15 +205,33 @@ public static partial class HttpProbe
                     certInfo = ExtractCertInfo(cert);
                     return true;
                 });
-#pragma warning disable SYSLIB0039 // 兼容老旧 BMC 的 TLS 1.0/1.1
-                var sslOpts = new SslClientAuthenticationOptions
+
+                SslClientAuthenticationOptions sslOpts;
+                if (!legacyTlsFallback)
                 {
-                    TargetHost = "",
-                    EnabledSslProtocols = SslProtocols.Tls12 | SslProtocols.Tls13 | SslProtocols.Tls11 | SslProtocols.Tls,
-                    CertificateRevocationCheckMode = X509RevocationMode.NoCheck,
-                };
+                    // 首选系统默认现代 TLS 协商，避免 macOS SecureTransport / Linux OpenSSL 3 拒绝显式弱协议组合
+                    sslOpts = new SslClientAuthenticationOptions
+                    {
+                        TargetHost = ip,
+                        EnabledSslProtocols = SslProtocols.None,
+                        CertificateRevocationCheckMode = X509RevocationMode.NoCheck,
+                    };
+                }
+                else
+                {
+#pragma warning disable SYSLIB0039 // 兜底兼容老旧 BMC 的 TLS 1.0/1.1
+                    sslOpts = new SslClientAuthenticationOptions
+                    {
+                        TargetHost = "",
+                        EnabledSslProtocols = SslProtocols.Tls12 | SslProtocols.Tls11 | SslProtocols.Tls,
+                        CertificateRevocationCheckMode = X509RevocationMode.NoCheck,
+                    };
 #pragma warning restore SYSLIB0039
+                }
+
+                tlsAuthenticating = true;
                 await ssl.AuthenticateAsClientAsync(sslOpts, linked.Token).ConfigureAwait(false);
+                tlsAuthenticating = false;
                 certInfo ??= ExtractCertInfo(ssl.RemoteCertificate);
                 stream = ssl;
             }
@@ -228,13 +269,17 @@ public static partial class HttpProbe
             }
 
             byte[] raw = ms.ToArray();
-            if (raw.Length == 0) return null;
+            if (raw.Length == 0) return (null, false);
 
-            return ParseRawHttp(raw, certInfo);
+            return (ParseRawHttp(raw, certInfo), false);
+        }
+        catch (Exception ex) when (tlsAuthenticating && ex is AuthenticationException or IOException or PlatformNotSupportedException)
+        {
+            return (null, true);
         }
         catch
         {
-            return null;
+            return (null, false);
         }
         finally
         {

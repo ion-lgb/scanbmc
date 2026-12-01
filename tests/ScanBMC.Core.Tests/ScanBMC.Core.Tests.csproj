@@ -16,6 +16,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\..\src\ScanBMC.Core\ScanBMC.Core.csproj" />
+    <ProjectReference Include="..\..\src\ScanBMC.Cli\ScanBMC.Cli.csproj" />
   </ItemGroup>
 
 </Project>

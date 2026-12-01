@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=ScanBMC
+GenericName=LAN BMC Discovery Tool
+Comment=Read-only LAN BMC (IPMI/ASF/Redfish) discovery and security audit tool
+Exec=ScanBMC
+Icon=scanbmc
+Terminal=false
+Categories=Network;System;Utility;
+Keywords=BMC;IPMI;Redfish;iDRAC;iLO;LAN;

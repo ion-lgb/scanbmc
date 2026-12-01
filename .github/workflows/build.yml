@@ -1,4 +1,4 @@
-name: 构建发布 (Windows .NET 8)
+name: 构建与发布 (Windows / macOS / Linux .NET 8)
 
 on:
   push:
@@ -19,9 +19,13 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  build-windows:
-    name: windows-x86_64
-    runs-on: windows-latest
+  test:
+    name: test-${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, macos-14, ubuntu-latest]
 
     steps:
       - name: 检出代码
@@ -37,8 +41,22 @@ jobs:
           dotnet build ScanBMC.sln -c Release
           dotnet test ScanBMC.sln -c Release --no-build --verbosity normal
 
+  package-windows:
+    name: package-windows
+    needs: test
+    if: github.event_name != 'pull_request'
+    runs-on: windows-latest
+
+    steps:
+      - name: 检出代码
+        uses: actions/checkout@v4
+
+      - name: 安装 .NET 8 SDK
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+
       - name: 计算版本号
-        if: github.event_name != 'pull_request'
         shell: bash
         run: |
           if [[ "$GITHUB_REF" == refs/tags/* ]]; then
@@ -48,50 +66,236 @@ jobs:
           fi
           echo "VER=${VER}" >> "$GITHUB_ENV"
 
-      - name: 发布 Windows 单文件版 (自包含)
-        if: github.event_name != 'pull_request'
-        run: >
-          dotnet publish src/ScanBMC.App/ScanBMC.App.csproj
-          -c Release -r win-x64 --self-contained true
-          -p:Version=${{ env.VER }}
-          -p:PublishSingleFile=true
-          -p:IncludeNativeLibrariesForSelfExtract=true
-          -p:EnableCompressionInSingleFile=true
-          -p:DebugType=none
-          -o publish/win-x64
+      - name: 发布 Windows GUI 与 CLI 单文件版 (x64 / arm64)
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p release_artifacts
+          for ARCH in x64 arm64; do
+            RID="win-${ARCH}"
+            dotnet publish src/ScanBMC.App/ScanBMC.App.csproj \
+              -c Release -r "$RID" --self-contained true \
+              -p:Version="${VER}" \
+              -p:PublishSingleFile=true \
+              -p:IncludeNativeLibrariesForSelfExtract=true \
+              -p:EnableCompressionInSingleFile=true \
+              -p:DebugType=none \
+              -o "publish/${RID}"
 
-      - name: 冒烟测试打包产物
-        if: github.event_name != 'pull_request'
+            dotnet publish src/ScanBMC.Cli/ScanBMC.Cli.csproj \
+              -c Release -r "$RID" --self-contained true \
+              -p:Version="${VER}" \
+              -p:PublishSingleFile=true \
+              -p:IncludeNativeLibrariesForSelfExtract=true \
+              -p:EnableCompressionInSingleFile=true \
+              -p:DebugType=none \
+              -o "publish/cli-${RID}"
+
+            cp "publish/${RID}/ScanBMC.exe" "release_artifacts/ScanBMC-${VER}-windows-${ARCH}.exe"
+            cp "publish/cli-${RID}/scanbmc-cli.exe" "release_artifacts/scanbmc-cli-${VER}-windows-${ARCH}.exe"
+          done
+          ls -lh release_artifacts/
+
+      - name: 冒烟测试 Windows x64 产物
         shell: pwsh
         run: |
           $env:SCANBMC_GUI_SMOKE = "1"
           $p = Start-Process -FilePath "publish/win-x64/ScanBMC.exe" -Wait -PassThru
           if ($p.ExitCode -ne 0) { exit $p.ExitCode }
+          & "publish/cli-win-x64/scanbmc-cli.exe" --version
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
-      - name: 重命名产物
-        if: github.event_name != 'pull_request'
-        shell: bash
-        run: |
-          mkdir -p release_artifacts
-          mv publish/win-x64/ScanBMC.exe "release_artifacts/ScanBMC-${VER}-windows-x64.exe"
-          ls -lh release_artifacts/
-
-      - name: 上传构建产物 (Artifact)
-        if: github.event_name != 'pull_request'
+      - name: 上传 Windows 构建产物
         uses: actions/upload-artifact@v4
         with:
-          name: ScanBMC-windows-x64
+          name: ScanBMC-windows
           path: release_artifacts/*
           if-no-files-found: error
           retention-days: 14
 
+  package-macos:
+    name: package-macos
+    needs: test
+    if: github.event_name != 'pull_request'
+    runs-on: macos-14
+
+    steps:
+      - name: 检出代码
+        uses: actions/checkout@v4
+
+      - name: 安装 .NET 8 SDK
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+
+      - name: 计算版本号
+        shell: bash
+        run: |
+          if [[ "$GITHUB_REF" == refs/tags/* ]]; then
+            VER="${GITHUB_REF_NAME#v}"
+          else
+            VER=$(sed -n 's/.*<Version>\(.*\)<\/Version>.*/\1/p' Directory.Build.props | head -n 1)
+          fi
+          echo "VER=${VER}" >> "$GITHUB_ENV"
+
+      - name: 发布 macOS .app 与 CLI (arm64 / x64)
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p release_artifacts
+          for ARCH in arm64 x64; do
+            RID="osx-${ARCH}"
+            # macOS .app 不开启 IncludeNativeLibrariesForSelfExtract，保持 .dylib 位于 Contents/MacOS/
+            dotnet publish src/ScanBMC.App/ScanBMC.App.csproj \
+              -c Release -r "$RID" --self-contained true \
+              -p:Version="${VER}" \
+              -p:PublishSingleFile=true \
+              -p:DebugType=none \
+              -o "publish/${RID}"
+
+            bash packaging/macos/build-app-bundle.sh \
+              "publish/${RID}" "${VER}" \
+              "release_artifacts/ScanBMC-${VER}-macos-${ARCH}.zip" \
+              "publish/bundle-${RID}"
+
+            dotnet publish src/ScanBMC.Cli/ScanBMC.Cli.csproj \
+              -c Release -r "$RID" --self-contained true \
+              -p:Version="${VER}" \
+              -p:PublishSingleFile=true \
+              -p:DebugType=none \
+              -o "publish/cli-${RID}"
+
+            codesign --force --sign - "publish/cli-${RID}/scanbmc-cli"
+            tar -czf "release_artifacts/scanbmc-cli-${VER}-macos-${ARCH}.tar.gz" -C "publish/cli-${RID}" scanbmc-cli
+          done
+          ls -lh release_artifacts/
+
+      - name: 冒烟测试 macOS arm64 产物
+        shell: bash
+        run: |
+          SCANBMC_GUI_SMOKE=1 "publish/bundle-osx-arm64/ScanBMC.app/Contents/MacOS/ScanBMC"
+          "publish/cli-osx-arm64/scanbmc-cli" --version
+
+      - name: 上传 macOS 构建产物
+        uses: actions/upload-artifact@v4
+        with:
+          name: ScanBMC-macos
+          path: release_artifacts/*
+          if-no-files-found: error
+          retention-days: 14
+
+  package-linux:
+    name: package-linux
+    needs: test
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: 检出代码
+        uses: actions/checkout@v4
+
+      - name: 安装 .NET 8 SDK
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+
+      - name: 安装无头图形冒烟测试依赖 (Xvfb)
+        run: sudo apt-get update && sudo apt-get install -y xvfb libfontconfig1 libice6 libsm6
+
+      - name: 计算版本号
+        shell: bash
+        run: |
+          if [[ "$GITHUB_REF" == refs/tags/* ]]; then
+            VER="${GITHUB_REF_NAME#v}"
+          else
+            VER=$(grep -oPm1 "(?<=<Version>)[^<]+" Directory.Build.props)
+          fi
+          echo "VER=${VER}" >> "$GITHUB_ENV"
+
+      - name: 发布 Linux GUI 与 CLI (x64 / arm64)
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p release_artifacts
+          for ARCH in x64 arm64; do
+            RID="linux-${ARCH}"
+            dotnet publish src/ScanBMC.App/ScanBMC.App.csproj \
+              -c Release -r "$RID" --self-contained true \
+              -p:Version="${VER}" \
+              -p:PublishSingleFile=true \
+              -p:IncludeNativeLibrariesForSelfExtract=true \
+              -p:EnableCompressionInSingleFile=true \
+              -p:DebugType=none \
+              -o "publish/${RID}"
+
+            bash packaging/linux/package-linux.sh \
+              "publish/${RID}" "${VER}" "${ARCH}" \
+              "release_artifacts/ScanBMC-${VER}-linux-${ARCH}.tar.gz"
+
+            dotnet publish src/ScanBMC.Cli/ScanBMC.Cli.csproj \
+              -c Release -r "$RID" --self-contained true \
+              -p:Version="${VER}" \
+              -p:PublishSingleFile=true \
+              -p:IncludeNativeLibrariesForSelfExtract=true \
+              -p:EnableCompressionInSingleFile=true \
+              -p:DebugType=none \
+              -o "publish/cli-${RID}"
+
+            tar -czf "release_artifacts/scanbmc-cli-${VER}-linux-${ARCH}.tar.gz" -C "publish/cli-${RID}" scanbmc-cli
+          done
+          ls -lh release_artifacts/
+
+      - name: 冒烟测试 Linux x64 产物
+        shell: bash
+        run: |
+          SCANBMC_GUI_SMOKE=1 xvfb-run -a "publish/linux-x64/ScanBMC"
+          "publish/cli-linux-x64/scanbmc-cli" --version
+
+      - name: 上传 Linux 构建产物
+        uses: actions/upload-artifact@v4
+        with:
+          name: ScanBMC-linux
+          path: release_artifacts/*
+          if-no-files-found: error
+          retention-days: 14
+
+  release:
+    name: release
+    needs: [package-windows, package-macos, package-linux]
+    if: startsWith(github.ref, 'refs/tags/')
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: 计算版本号
+        shell: bash
+        run: echo "VER=${GITHUB_REF_NAME#v}" >> "$GITHUB_ENV"
+
+      - name: 汇聚三平台构建产物
+        uses: actions/download-artifact@v4
+        with:
+          path: release_artifacts
+          merge-multiple: true
+
+      - name: 生成 SHA256 校验文件
+        shell: bash
+        run: |
+          cd release_artifacts
+          sha256sum * > SHA256SUMS.txt
+          cat SHA256SUMS.txt
+
       - name: 发布到 GitHub Releases
-        if: startsWith(github.ref, 'refs/tags/')
         uses: softprops/action-gh-release@v2
         with:
           files: release_artifacts/*
           name: ScanBMC ${{ env.VER }}
+          generate_release_notes: true
           body: |
-            ## ScanBMC ${{ env.VER }} — Windows 原生单文件版 (.NET 8 WPF)
+            ## ScanBMC ${{ env.VER }} — Windows / macOS / Linux 跨平台发布 (.NET 8 + Avalonia UI + CLI)
 
-            双击 `ScanBMC-${{ env.VER }}-windows-x64.exe` 即可运行，无需安装 Python 或 .NET 运行时。
+            ### 桌面图形版 (GUI)
+            - **Windows (x64 / arm64)**：`ScanBMC-${{ env.VER }}-windows-x64.exe` / `windows-arm64.exe`（独立单文件，双击即用）
+            - **macOS (Apple Silicon / Intel)**：`ScanBMC-${{ env.VER }}-macos-arm64.zip` / `macos-x64.zip`（解压得到 `ScanBMC.app`；若首次打开受 Gatekeeper 拦截，可执行 `xattr -cr ScanBMC.app` 后再打开）
+            - **Linux (x64 / arm64)**：`ScanBMC-${{ env.VER }}-linux-x64.tar.gz` / `linux-arm64.tar.gz`（内含单文件 `ScanBMC`、`scanbmc.png` 与 `.desktop` 文件）
+
+            ### 命令行版 (CLI)
+            - 对应各平台 `scanbmc-cli-${{ env.VER }}-<os>-<arch>.*`，适合无桌面服务器终端扫描与 JSON/CSV 自动化导出。

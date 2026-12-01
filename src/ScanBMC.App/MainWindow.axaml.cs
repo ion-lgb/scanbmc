@@ -1,15 +1,19 @@
+using System.Collections;
 using System.Collections.ObjectModel;
 using System.Diagnostics;
 using System.Globalization;
-using System.IO;
 using System.Net;
 using System.Text;
-using System.Windows;
-using System.Windows.Controls;
-using System.Windows.Controls.Primitives;
-using System.Windows.Input;
-using System.Windows.Media;
-using Microsoft.Win32;
+using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Input;
+using Avalonia.Interactivity;
+using Avalonia.Media;
+using Avalonia.Media.Immutable;
+using Avalonia.Platform.Storage;
+using Avalonia.Threading;
+using Avalonia.VisualTree;
+using ScanBMC.App.Dialogs;
 using ScanBMC.Core;
 
 namespace ScanBMC.App;
@@ -17,11 +21,11 @@ namespace ScanBMC.App;
 public sealed class EvidenceItem
 {
     public string Text { get; init; } = "";
-    public Brush Bg { get; init; } = Brushes.Transparent;
-    public Brush Border { get; init; } = Brushes.Transparent;
+    public IBrush Bg { get; init; } = Brushes.Transparent;
+    public IBrush Border { get; init; } = Brushes.Transparent;
     public Thickness BorderThickness { get; init; } = new(0);
-    public Brush Fg { get; init; } = Brushes.Black;
-    public Brush Dot { get; init; } = Brushes.Gray;
+    public IBrush Fg { get; init; } = Brushes.Black;
+    public IBrush Dot { get; init; } = Brushes.Gray;
 }
 
 public sealed class HostRow
@@ -35,45 +39,46 @@ public sealed class HostRow
     public string OpenPorts { get; }
     public string CompactPorts { get; }
     public int WarningCount { get; }
-    public Visibility WarningVisibility => WarningCount > 0 ? Visibility.Visible : Visibility.Collapsed;
+    public bool HasWarning => WarningCount > 0;
     public string WarningShort { get; }
     public string ProtocolSummary { get; }
 
-    public Brush ConfidenceBg { get; }
-    public Brush ConfidenceFg { get; }
-    public Brush ConfidenceBorder { get; }
+    public IBrush ConfidenceBg { get; }
+    public IBrush ConfidenceFg { get; }
+    public IBrush ConfidenceBorder { get; }
 
-    public Brush WarningBg { get; }
-    public Brush WarningFg { get; }
-    public Brush WarningBorder { get; }
+    public IBrush WarningBg { get; }
+    public IBrush WarningFg { get; }
+    public IBrush WarningBorder { get; }
 
-    internal static readonly Brush WarnAmberFgBrush = Freeze(new SolidColorBrush(Color.FromRgb(0x8A, 0x53, 0x00)));
-    internal static readonly Brush WarnRedFgBrush = Freeze(new SolidColorBrush(Color.FromRgb(0xA4, 0x26, 0x2C)));
+    internal static readonly IBrush WarnAmberFgBrush = Solid(0x8A, 0x53, 0x00);
+    internal static readonly IBrush WarnRedFgBrush = Solid(0xA4, 0x26, 0x2C);
 
-    private static readonly Brush ConfirmedBg = Freeze(new SolidColorBrush(Color.FromRgb(0xDF, 0xF6, 0xDD)));
-    private static readonly Brush ConfirmedFg = Freeze(new SolidColorBrush(Color.FromRgb(0x10, 0x7C, 0x10)));
-    private static readonly Brush ConfirmedBd = Freeze(new SolidColorBrush(Color.FromRgb(0xBC, 0xE8, 0xB7)));
+    private static readonly IBrush ConfirmedBg = Solid(0xDF, 0xF6, 0xDD);
+    private static readonly IBrush ConfirmedFg = Solid(0x10, 0x7C, 0x10);
+    private static readonly IBrush ConfirmedBd = Solid(0xBC, 0xE8, 0xB7);
 
-    private static readonly Brush LikelyBg = Freeze(new SolidColorBrush(Color.FromRgb(0xE8, 0xF2, 0xFC)));
-    private static readonly Brush LikelyFg = Freeze(new SolidColorBrush(Color.FromRgb(0x00, 0x5A, 0x9E)));
-    private static readonly Brush LikelyBd = Freeze(new SolidColorBrush(Color.FromRgb(0xB8, 0xD7, 0xF5)));
+    private static readonly IBrush LikelyBg = Solid(0xE8, 0xF2, 0xFC);
+    private static readonly IBrush LikelyFg = Solid(0x00, 0x5A, 0x9E);
+    private static readonly IBrush LikelyBd = Solid(0xB8, 0xD7, 0xF5);
 
-    private static readonly Brush NeutralBg = Freeze(new SolidColorBrush(Color.FromRgb(0xF3, 0xF3, 0xF3)));
-    private static readonly Brush NeutralFg = Freeze(new SolidColorBrush(Color.FromRgb(0x5E, 0x5E, 0x5E)));
-    private static readonly Brush NeutralBd = Freeze(new SolidColorBrush(Color.FromRgb(0xE0, 0xE0, 0xE0)));
+    private static readonly IBrush NeutralBg = Solid(0xF3, 0xF3, 0xF3);
+    private static readonly IBrush NeutralFg = Solid(0x5E, 0x5E, 0x5E);
+    private static readonly IBrush NeutralBd = Solid(0xE0, 0xE0, 0xE0);
 
-    private static readonly Brush WarnAmberBg = Freeze(new SolidColorBrush(Color.FromRgb(0xFF, 0xF4, 0xCE)));
-    private static readonly Brush WarnAmberFg = WarnAmberFgBrush;
-    private static readonly Brush WarnAmberBd = Freeze(new SolidColorBrush(Color.FromRgb(0xF0, 0xD2, 0x8B)));
+    private static readonly IBrush WarnAmberBg = Solid(0xFF, 0xF4, 0xCE);
+    private static readonly IBrush WarnAmberFg = WarnAmberFgBrush;
+    private static readonly IBrush WarnAmberBd = Solid(0xF0, 0xD2, 0x8B);
 
-    private static readonly Brush WarnRedBg = Freeze(new SolidColorBrush(Color.FromRgb(0xFD, 0xE7, 0xE9)));
-    private static readonly Brush WarnRedFg = WarnRedFgBrush;
-    private static readonly Brush WarnRedBd = Freeze(new SolidColorBrush(Color.FromRgb(0xF1, 0xB8, 0xBE)));
+    private static readonly IBrush WarnRedBg = Solid(0xFD, 0xE7, 0xE9);
+    private static readonly IBrush WarnRedFg = WarnRedFgBrush;
+    private static readonly IBrush WarnRedBd = Solid(0xF1, 0xB8, 0xBE);
 
-    private static readonly Brush NormalFg = Freeze(new SolidColorBrush(Color.FromRgb(0x2B, 0x2B, 0x2B)));
-    private static readonly Brush NormalDot = Freeze(new SolidColorBrush(Color.FromRgb(0x00, 0x67, 0xC0)));
+    private static readonly IBrush NormalFg = Solid(0x2B, 0x2B, 0x2B);
+    private static readonly IBrush NormalDot = Solid(0x00, 0x67, 0xC0);
 
-    private static Brush Freeze(SolidColorBrush b) { b.Freeze(); return b; }
+    private static IBrush Solid(byte r, byte g, byte b) =>
+        new ImmutableSolidColorBrush(Color.FromRgb(r, g, b));
 
     public HostRow(HostResult raw)
     {
@@ -215,6 +220,7 @@ public sealed class HostRow
 public partial class MainWindow : Window
 {
     private const int MaxHosts = 8192;
+    private static readonly IBrush DefaultTextPrimaryBrush = new ImmutableSolidColorBrush(Color.FromRgb(0x1A, 0x1A, 0x1A));
 
     private readonly ObservableCollection<HostRow> _visibleRows = new();
     private List<HostResult> _allResults = new();
@@ -227,18 +233,57 @@ public partial class MainWindow : Window
     {
         InitializeComponent();
         PortsBox.Text = string.Join(",", ScanConstants.DefaultTcpPorts.Keys.OrderBy(p => p));
+        ConcurrencyBox.Text = PlatformRuntime.GetSafeConcurrency(256).ToString(CultureInfo.InvariantCulture);
         ResultsGrid.ItemsSource = _visibleRows;
-        PropUrlLink.IsEnabled = false;
+        ConfigureColumnSorting();
+        PropUrlBtn.IsEnabled = false;
 
         if (!string.IsNullOrEmpty(Environment.GetEnvironmentVariable("SCANBMC_GUI_SMOKE")))
         {
-            var timer = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromSeconds(2) };
+            var timer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(2) };
             timer.Tick += (_, _) => { timer.Stop(); Close(); };
             timer.Start();
         }
     }
 
-    private void DetectNetBtn_Click(object sender, RoutedEventArgs e)
+    private void ConfigureColumnSorting()
+    {
+        if (ResultsGrid.Columns.Count < 6)
+            return;
+
+        ResultsGrid.Columns[0].CustomSortComparer = CompareRows(r => r.IpSortKey);
+        ResultsGrid.Columns[1].CustomSortComparer = CompareRows(r => r.ConfidenceRank);
+        ResultsGrid.Columns[2].CustomSortComparer = CompareRows(r => r.VendorDisplay, StringComparer.OrdinalIgnoreCase);
+        ResultsGrid.Columns[3].CustomSortComparer = CompareRows(r => r.CompactPorts, StringComparer.OrdinalIgnoreCase);
+        ResultsGrid.Columns[4].CustomSortComparer = CompareRows(r => r.WarningCount);
+        ResultsGrid.Columns[5].CustomSortComparer = CompareRows(r => r.ProtocolSummary, StringComparer.OrdinalIgnoreCase);
+    }
+
+    private static IComparer CompareRows<TKey>(Func<HostRow, TKey> keySelector, IComparer<TKey>? comparer = null)
+    {
+        var cmp = comparer ?? Comparer<TKey>.Default;
+        return Comparer<object?>.Create((a, b) => (a, b) switch
+        {
+            (HostRow ra, HostRow rb) => cmp.Compare(keySelector(ra), keySelector(rb)),
+            (null, null) => 0,
+            (null, _) => -1,
+            (_, null) => 1,
+            _ => 0,
+        });
+    }
+
+    private IBrush GetPrimaryTextBrush() =>
+        this.TryFindResource("TextPrimaryBrush", out var res) && res is IBrush brush
+            ? brush
+            : DefaultTextPrimaryBrush;
+
+    private async Task ShowMessageAsync(string title, string message, DialogKind kind)
+    {
+        if (_isClosed) return;
+        await MessageDialog.ShowAsync(this, title, message, kind);
+    }
+
+    private void DetectNetBtn_Click(object? sender, RoutedEventArgs e)
     {
         var nets = NetworkDiscovery.DetectLocalNetworks();
         if (nets.Count == 0)
@@ -250,30 +295,20 @@ public partial class MainWindow : Window
         StatusText.Text = $"已检测到 {nets.Count} 个本机网段：{TargetsBox.Text}";
     }
 
-    private void AdvancedToggle_Changed(object sender, RoutedEventArgs e)
+    private void AdvancedToggle_Changed(object? sender, RoutedEventArgs e)
     {
         bool open = AdvancedToggle.IsChecked == true;
-        AdvancedPanel.Visibility = open ? Visibility.Visible : Visibility.Collapsed;
+        AdvancedPanel.IsVisible = open;
         AdvancedToggleText.Text = open ? "选项 ▴" : "选项 ▾";
     }
 
-    private void ExportMenuBtn_Click(object sender, RoutedEventArgs e)
-    {
-        if (ExportMenuBtn.ContextMenu is { } menu)
-        {
-            menu.PlacementTarget = ExportMenuBtn;
-            menu.Placement = PlacementMode.Bottom;
-            menu.IsOpen = true;
-        }
-    }
-
-    private void TargetsBox_KeyDown(object sender, KeyEventArgs e)
+    private void TargetsBox_KeyDown(object? sender, KeyEventArgs e)
     {
         if (e.Key == Key.Enter && !_isScanning)
             StartBtn_Click(sender, e);
     }
 
-    private async void StartBtn_Click(object sender, RoutedEventArgs e)
+    private async void StartBtn_Click(object? sender, RoutedEventArgs e)
     {
         if (_isScanning) return;
 
@@ -286,7 +321,7 @@ public partial class MainWindow : Window
 
         try
         {
-            usedSpecs = TargetsBox.Text
+            usedSpecs = (TargetsBox.Text ?? "")
                 .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
                 .ToList();
 
@@ -295,13 +330,13 @@ public partial class MainWindow : Window
                 var nets = NetworkDiscovery.DetectLocalNetworks();
                 if (nets.Count == 0)
                 {
-                    MessageBox.Show(this, "无法自动检测本机活动网段，请在「扫描目标」手动输入（如 192.168.1.0/24）。", "提示", MessageBoxButton.OK, MessageBoxImage.Warning);
+                    await ShowMessageAsync("提示", "无法自动检测本机活动网段，请在「扫描目标」手动输入（如 192.168.1.0/24）。", DialogKind.Warning);
                     return;
                 }
                 usedSpecs = nets.Select(n => n.ToString()).ToList();
             }
 
-            var excludes = ExcludeBox.Text
+            var excludes = (ExcludeBox.Text ?? "")
                 .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
                 .ToList();
 
@@ -312,7 +347,7 @@ public partial class MainWindow : Window
                 var neighbors = NetworkDiscovery.FilterToSpecs(arpIps, usedSpecs);
                 if (neighbors.Count == 0)
                 {
-                    MessageBox.Show(this, "ARP 表中没有落在目标范围内的地址，请取消「仅扫描 ARP 邻居」或更换目标网段。", "提示", MessageBoxButton.OK, MessageBoxImage.Warning);
+                    await ShowMessageAsync("提示", "ARP 表中没有落在目标范围内的地址，请取消「仅扫描 ARP 邻居」或更换目标网段。", DialogKind.Warning);
                     return;
                 }
                 targets = NetworkDiscovery.BuildTargets(neighbors, excludes, MaxHosts);
@@ -327,28 +362,27 @@ public partial class MainWindow : Window
                 : PortsBox.Text;
             tcpPorts = NetworkDiscovery.ParsePorts(portSpec);
 
-            if (!int.TryParse(ConcurrencyBox.Text.Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out concurrency) || concurrency < 1 || concurrency > 2048)
+            if (!int.TryParse((ConcurrencyBox.Text ?? "").Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out concurrency) || concurrency < 1 || concurrency > 2048)
                 throw new FormatException("并发数需为 1~2048 的整数");
-            if (!double.TryParse(TimeoutBox.Text.Trim(), NumberStyles.Float, CultureInfo.InvariantCulture, out timeoutSec) || !double.IsFinite(timeoutSec) || timeoutSec < 0.1 || timeoutSec > 30)
+            if (!double.TryParse((TimeoutBox.Text ?? "").Trim(), NumberStyles.Float, CultureInfo.InvariantCulture, out timeoutSec) || !double.IsFinite(timeoutSec) || timeoutSec < 0.1 || timeoutSec > 30)
                 throw new FormatException("超时需为 0.1~30 之间的秒数");
-            if (!int.TryParse(RetriesBox.Text.Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out retries) || retries < 0 || retries > 5)
+            if (!int.TryParse((RetriesBox.Text ?? "").Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out retries) || retries < 0 || retries > 5)
                 throw new FormatException("重试次数需为 0~5 的整数");
         }
         catch (Exception ex)
         {
-            if (!_isClosed)
-                MessageBox.Show(this, $"参数错误：{ex.Message}", "错误", MessageBoxButton.OK, MessageBoxImage.Error);
+            await ShowMessageAsync("错误", $"参数错误：{ex.Message}", DialogKind.Error);
             return;
         }
 
         if (targets.Count == 0)
         {
-            MessageBox.Show(this, "目标列表为空，请检查目标与排除设置。", "提示", MessageBoxButton.OK, MessageBoxImage.Warning);
+            await ShowMessageAsync("提示", "目标列表为空，请检查目标与排除设置。", DialogKind.Warning);
             return;
         }
         if (targets.Count > MaxHosts)
         {
-            MessageBox.Show(this, $"目标数 {targets.Count} 超过上限 {MaxHosts}，请缩小网段范围。", "提示", MessageBoxButton.OK, MessageBoxImage.Warning);
+            await ShowMessageAsync("提示", $"目标数 {targets.Count} 超过上限 {MaxHosts}，请缩小网段范围。", DialogKind.Warning);
             return;
         }
 
@@ -370,10 +404,10 @@ public partial class MainWindow : Window
         UpdateSegmentCounts();
         EmptyTitle.Text = "正在扫描…";
         EmptySubtitle.Text = $"目标网段：{string.Join(", ", usedSpecs)}（共 {targets.Count} 个地址）";
-        EmptyOverlay.Visibility = Visibility.Visible;
+        EmptyOverlay.IsVisible = true;
         SummaryText.Text = "";
         StatusText.Text = $"正在扫描 {string.Join(", ", usedSpecs)}（{targets.Count} 个地址）…";
-        ScanProgressBar.Visibility = Visibility.Visible;
+        ScanProgressBar.IsVisible = true;
         ScanProgressBar.Value = 0;
 
         var scanCts = new CancellationTokenSource();
@@ -424,19 +458,17 @@ public partial class MainWindow : Window
 
             if (stats.IsDegraded && !scanCts.IsCancellationRequested)
             {
-                MessageBox.Show(
-                    this,
-                    $"本机侧有 {stats.SystemicRatio:P0} 的探测发包失败（网卡未连接 / 无路由 / 句柄受限），本次扫描结果不可信。",
+                await ShowMessageAsync(
                     "扫描结果不可信",
-                    MessageBoxButton.OK,
-                    MessageBoxImage.Warning);
+                    $"本机侧有 {stats.SystemicRatio:P0} 的探测发包失败（网卡未连接 / 无路由 / 句柄受限），本次扫描结果不可信。",
+                    DialogKind.Warning);
             }
         }
         catch (Exception ex)
         {
             if (!_isClosed)
             {
-                MessageBox.Show(this, $"扫描过程出错：{ex.Message}", "错误", MessageBoxButton.OK, MessageBoxImage.Error);
+                await ShowMessageAsync("错误", $"扫描过程出错：{ex.Message}", DialogKind.Error);
                 StatusText.Text = "扫描失败";
             }
         }
@@ -447,7 +479,7 @@ public partial class MainWindow : Window
             scanCts.Dispose();
             if (!_isClosed)
             {
-                ScanProgressBar.Visibility = Visibility.Collapsed;
+                ScanProgressBar.IsVisible = false;
                 SetBusy(false);
             }
             else
@@ -457,7 +489,7 @@ public partial class MainWindow : Window
         }
     }
 
-    private void StopBtn_Click(object sender, RoutedEventArgs e)
+    private void StopBtn_Click(object? sender, RoutedEventArgs e)
     {
         if (_cts is not null && !_cts.IsCancellationRequested)
         {
@@ -493,7 +525,14 @@ public partial class MainWindow : Window
         ModeAllRadio.Content = $"全部 ({alive})";
     }
 
-    private void FilterChanged(object sender, RoutedEventArgs e)
+    private void FilterRadio_Changed(object? sender, RoutedEventArgs e)
+    {
+        if (!IsLoaded) return;
+        if (sender is RadioButton rb && rb.IsChecked != true) return;
+        RefreshFilteredRows();
+    }
+
+    private void FilterBox_TextChanged(object? sender, TextChangedEventArgs e)
     {
         if (!IsLoaded) return;
         RefreshFilteredRows();
@@ -501,7 +540,7 @@ public partial class MainWindow : Window
 
     private void RefreshFilteredRows()
     {
-        string kw = FilterBox.Text.Trim();
+        string kw = (FilterBox.Text ?? "").Trim();
         bool modeAll = ModeAllRadio.IsChecked == true;
         bool modeWarn = ModeWarnRadio.IsChecked == true;
 
@@ -523,7 +562,7 @@ public partial class MainWindow : Window
 
         if (_visibleRows.Count > 0)
         {
-            EmptyOverlay.Visibility = Visibility.Collapsed;
+            EmptyOverlay.IsVisible = false;
             if (ResultsGrid.SelectedItem is null)
                 ResultsGrid.SelectedIndex = 0;
         }
@@ -536,12 +575,12 @@ public partial class MainWindow : Window
                 EmptySubtitle.Text = _allResults.Count == 0
                     ? "请确认目标网段可达，或适当增大超时时间后重试"
                     : "尝试清空搜索词或切换上方视图过滤选项";
-                EmptyOverlay.Visibility = Visibility.Visible;
+                EmptyOverlay.IsVisible = true;
             }
         }
     }
 
-    private void ResultsGrid_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    private void ResultsGrid_SelectionChanged(object? sender, SelectionChangedEventArgs e)
     {
         if (ResultsGrid.SelectedItem is not HostRow row)
         {
@@ -605,16 +644,16 @@ public partial class MainWindow : Window
                 ? HostRow.WarnRedFgBrush
                 : cert.DaysLeft <= 30
                     ? HostRow.WarnAmberFgBrush
-                    : (Brush)FindResource("TextPrimaryBrush");
+                    : GetPrimaryTextBrush();
         }
         else
         {
             PropCertText.Text = "—";
-            PropCertText.Foreground = (Brush)FindResource("TextPrimaryBrush");
+            PropCertText.Foreground = GetPrimaryTextBrush();
         }
 
         EvidenceList.ItemsSource = row.BuildEvidenceItems();
-        PropUrlLink.IsEnabled = true;
+        PropUrlBtn.IsEnabled = true;
         OpenBrowserBtn.IsEnabled = true;
         CopyIpBtn.IsEnabled = true;
         CopyDetailBtn.IsEnabled = true;
@@ -625,98 +664,110 @@ public partial class MainWindow : Window
         InspectorTitle.Text = "设备详情";
         InspectorVendor.Text = "";
         PropUrlText.Text = "—";
-        PropUrlLink.IsEnabled = false;
+        PropUrlBtn.IsEnabled = false;
         PropPortsText.Text = "—";
         PropIpmiText.Text = "—";
         PropFirmwareText.Text = "—";
         PropRedfishText.Text = "—";
         PropCertText.Text = "—";
-        PropCertText.Foreground = (Brush)FindResource("TextPrimaryBrush");
+        PropCertText.Foreground = GetPrimaryTextBrush();
         EvidenceList.ItemsSource = null;
         OpenBrowserBtn.IsEnabled = false;
         CopyIpBtn.IsEnabled = false;
         CopyDetailBtn.IsEnabled = false;
     }
 
-    private static T? FindVisualAncestor<T>(DependencyObject? current) where T : DependencyObject
+    private async void ResultsGrid_DoubleTapped(object? sender, TappedEventArgs e)
     {
-        while (current is not null)
+        var rowElement = (e.Source as Visual)?.FindAncestorOfType<DataGridRow>();
+        if (rowElement?.DataContext is HostRow row)
+            await OpenUrlAsync(row.Raw.PreferredUrl());
+    }
+
+    private async void CtxOpenPreferred_Click(object? sender, RoutedEventArgs e)
+    {
+        if (ResultsGrid.SelectedItem is HostRow row)
+            await OpenUrlAsync(row.Raw.PreferredUrl());
+    }
+
+    private async void CtxOpenHttps_Click(object? sender, RoutedEventArgs e)
+    {
+        if (ResultsGrid.SelectedItem is HostRow row)
+            await OpenUrlAsync($"https://{row.Ip}/");
+    }
+
+    private async void CtxOpenHttp_Click(object? sender, RoutedEventArgs e)
+    {
+        if (ResultsGrid.SelectedItem is HostRow row)
+            await OpenUrlAsync($"http://{row.Ip}/");
+    }
+
+    private async void CtxCopyIp_Click(object? sender, RoutedEventArgs e)
+    {
+        if (ResultsGrid.SelectedItem is HostRow row)
+            await TrySetClipboardTextAsync(row.Ip, $"已复制 IP：{row.Ip}");
+    }
+
+    private async void CtxCopyDetails_Click(object? sender, RoutedEventArgs e)
+    {
+        if (ResultsGrid.SelectedItem is HostRow row)
+            await TrySetClipboardTextAsync(row.FormatFullReport(), $"已复制 {row.Ip} 的完整设备报告");
+    }
+
+    private async Task TrySetClipboardTextAsync(string text, string successStatus)
+    {
+        var clipboard = TopLevel.GetTopLevel(this)?.Clipboard;
+        if (clipboard is null)
         {
-            if (current is T target)
-                return target;
-            current = current is Visual or System.Windows.Media.Media3D.Visual3D
-                ? VisualTreeHelper.GetParent(current)
-                : LogicalTreeHelper.GetParent(current);
+            StatusText.Text = "当前桌面环境不支持剪贴板写入。";
+            return;
         }
-        return null;
-    }
 
-    private void ResultsGrid_MouseDoubleClick(object sender, MouseButtonEventArgs e)
-    {
-        var rowElement = FindVisualAncestor<DataGridRow>(e.OriginalSource as DependencyObject);
-        if (rowElement?.Item is HostRow row)
-            OpenUrl(row.Raw.PreferredUrl());
-    }
-
-    private void CtxOpenPreferred_Click(object sender, RoutedEventArgs e)
-    {
-        if (ResultsGrid.SelectedItem is HostRow row)
-            OpenUrl(row.Raw.PreferredUrl());
-    }
-
-    private void CtxOpenHttps_Click(object sender, RoutedEventArgs e)
-    {
-        if (ResultsGrid.SelectedItem is HostRow row)
-            OpenUrl($"https://{row.Ip}/");
-    }
-
-    private void CtxOpenHttp_Click(object sender, RoutedEventArgs e)
-    {
-        if (ResultsGrid.SelectedItem is HostRow row)
-            OpenUrl($"http://{row.Ip}/");
-    }
-
-    private void CtxCopyIp_Click(object sender, RoutedEventArgs e)
-    {
-        if (ResultsGrid.SelectedItem is HostRow row)
-            TrySetClipboardText(row.Ip, $"已复制 IP：{row.Ip}");
-    }
-
-    private void CtxCopyDetails_Click(object sender, RoutedEventArgs e)
-    {
-        if (ResultsGrid.SelectedItem is HostRow row)
-            TrySetClipboardText(row.FormatFullReport(), $"已复制 {row.Ip} 的完整设备报告");
-    }
-
-    private void TrySetClipboardText(string text, string successStatus)
-    {
         for (int attempt = 0; attempt < 3; attempt++)
         {
             try
             {
-                Clipboard.SetDataObject(text, true);
+                await clipboard.SetTextAsync(text);
                 StatusText.Text = successStatus;
                 return;
             }
             catch
             {
                 if (attempt < 2)
-                    Thread.Sleep(30);
+                    await Task.Delay(30);
             }
         }
         StatusText.Text = "剪贴板正被其他程序占用，复制失败，请稍后重试。";
     }
 
-    private void OpenUrl(string url)
+    private async Task OpenUrlAsync(string url)
     {
         try
         {
-            Process.Start(new ProcessStartInfo(url) { UseShellExecute = true });
+            var topLevel = TopLevel.GetTopLevel(this);
+            if (topLevel is not null && await topLevel.Launcher.LaunchUriAsync(new Uri(url)))
+            {
+                StatusText.Text = $"已在浏览器中打开 {url}";
+                return;
+            }
+
+            if (OperatingSystem.IsWindows())
+            {
+                Process.Start(new ProcessStartInfo(url) { UseShellExecute = true });
+            }
+            else if (OperatingSystem.IsMacOS())
+            {
+                Process.Start(new ProcessStartInfo("open", url) { UseShellExecute = false });
+            }
+            else
+            {
+                Process.Start(new ProcessStartInfo("xdg-open", url) { UseShellExecute = false });
+            }
             StatusText.Text = $"已在浏览器中打开 {url}";
         }
         catch (Exception ex)
         {
-            MessageBox.Show(this, $"无法打开浏览器：{ex.Message}", "错误", MessageBoxButton.OK, MessageBoxImage.Error);
+            await ShowMessageAsync("错误", $"无法打开浏览器：{ex.Message}", DialogKind.Error);
         }
     }
 
@@ -728,45 +779,81 @@ public partial class MainWindow : Window
         return _allResults;
     }
 
-    private void ExportJsonBtn_Click(object sender, RoutedEventArgs e)
+    private async void ExportJsonBtn_Click(object? sender, RoutedEventArgs e)
     {
         if (_allResults.Count == 0)
         {
-            MessageBox.Show(this, "还没有可导出的扫描结果，请先运行扫描。", "导出 JSON", MessageBoxButton.OK, MessageBoxImage.Information);
+            await ShowMessageAsync("导出 JSON", "还没有可导出的扫描结果，请先运行扫描。", DialogKind.Info);
             return;
         }
-        var dlg = new SaveFileDialog { Filter = "JSON 文件 (*.json)|*.json", FileName = "scanbmc-results.json" };
-        if (dlg.ShowDialog(this) != true) return;
+
+        var topLevel = TopLevel.GetTopLevel(this);
+        if (topLevel is null) return;
+
+        var file = await topLevel.StorageProvider.SaveFilePickerAsync(new FilePickerSaveOptions
+        {
+            Title = "导出为 JSON 数据",
+            SuggestedFileName = "scanbmc-results.json",
+            DefaultExtension = "json",
+            FileTypeChoices = new[]
+            {
+                new FilePickerFileType("JSON 文件") { Patterns = new[] { "*.json" } },
+            },
+        });
+        if (file is null) return;
+
         try
         {
             var scope = GetExportScope(out bool showAll);
-            File.WriteAllText(dlg.FileName, Exporters.ToJson(scope, showAll, _lastMeta), Encoding.UTF8);
-            StatusText.Text = $"已导出 JSON：{dlg.FileName}";
+            string json = Exporters.ToJson(scope, showAll, _lastMeta);
+            await using var stream = await file.OpenWriteAsync();
+            if (stream.CanSeek) stream.SetLength(0);
+            await using var writer = new StreamWriter(stream, new UTF8Encoding(false));
+            await writer.WriteAsync(json);
+            StatusText.Text = $"已导出 JSON：{file.Name}";
         }
         catch (Exception ex)
         {
-            MessageBox.Show(this, $"写入失败：{ex.Message}", "错误", MessageBoxButton.OK, MessageBoxImage.Error);
+            await ShowMessageAsync("错误", $"写入失败：{ex.Message}", DialogKind.Error);
         }
     }
 
-    private void ExportCsvBtn_Click(object sender, RoutedEventArgs e)
+    private async void ExportCsvBtn_Click(object? sender, RoutedEventArgs e)
     {
         if (_allResults.Count == 0)
         {
-            MessageBox.Show(this, "还没有可导出的扫描结果，请先运行扫描。", "导出 CSV", MessageBoxButton.OK, MessageBoxImage.Information);
+            await ShowMessageAsync("导出 CSV", "还没有可导出的扫描结果，请先运行扫描。", DialogKind.Info);
             return;
         }
-        var dlg = new SaveFileDialog { Filter = "CSV 文件 (*.csv)|*.csv", FileName = "scanbmc-results.csv" };
-        if (dlg.ShowDialog(this) != true) return;
+
+        var topLevel = TopLevel.GetTopLevel(this);
+        if (topLevel is null) return;
+
+        var file = await topLevel.StorageProvider.SaveFilePickerAsync(new FilePickerSaveOptions
+        {
+            Title = "导出为 CSV 表格（Excel 兼容）",
+            SuggestedFileName = "scanbmc-results.csv",
+            DefaultExtension = "csv",
+            FileTypeChoices = new[]
+            {
+                new FilePickerFileType("CSV 文件") { Patterns = new[] { "*.csv" } },
+            },
+        });
+        if (file is null) return;
+
         try
         {
             var scope = GetExportScope(out bool showAll);
-            File.WriteAllText(dlg.FileName, Exporters.ToCsv(scope, showAll), new UTF8Encoding(true));
-            StatusText.Text = $"已导出 CSV：{dlg.FileName}";
+            string csv = Exporters.ToCsv(scope, showAll);
+            await using var stream = await file.OpenWriteAsync();
+            if (stream.CanSeek) stream.SetLength(0);
+            await using var writer = new StreamWriter(stream, new UTF8Encoding(true));
+            await writer.WriteAsync(csv);
+            StatusText.Text = $"已导出 CSV：{file.Name}";
         }
         catch (Exception ex)
         {
-            MessageBox.Show(this, $"写入失败：{ex.Message}", "错误", MessageBoxButton.OK, MessageBoxImage.Error);
+            await ShowMessageAsync("错误", $"写入失败：{ex.Message}", DialogKind.Error);
         }
     }
 

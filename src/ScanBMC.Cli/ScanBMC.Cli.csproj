@@ -1,0 +1,18 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net8.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <AssemblyName>scanbmc-cli</AssemblyName>
+    <RootNamespace>ScanBMC.Cli</RootNamespace>
+    <Product>ScanBMC CLI</Product>
+    <Description>Cross-platform read-only LAN BMC discovery CLI for Windows, macOS, and Linux</Description>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\ScanBMC.Core\ScanBMC.Core.csproj" />
+  </ItemGroup>
+
+</Project>

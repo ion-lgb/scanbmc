@@ -1,0 +1,289 @@
+<Styles xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+
+    <Styles.Resources>
+        <!-- Fluent Light 调色板 -->
+        <Color x:Key="CanvasBgColor">#F3F3F3</Color>
+        <Color x:Key="CardBgColor">#FFFFFF</Color>
+        <Color x:Key="SubtleBgColor">#F9F9F9</Color>
+        <Color x:Key="BorderColor">#E5E5E5</Color>
+        <Color x:Key="ControlBorderColor">#D1D1D1</Color>
+        <Color x:Key="TextPrimaryColor">#1A1A1A</Color>
+        <Color x:Key="TextSecondaryColor">#5E5E5E</Color>
+        <Color x:Key="TextMutedColor">#8A8A8A</Color>
+        <Color x:Key="AccentColor">#0067C0</Color>
+        <Color x:Key="AccentHoverColor">#1975C5</Color>
+        <Color x:Key="AccentPressedColor">#005299</Color>
+        <Color x:Key="AccentSoftBgColor">#EBF3FC</Color>
+
+        <SolidColorBrush x:Key="CanvasBgBrush" Color="{StaticResource CanvasBgColor}"/>
+        <SolidColorBrush x:Key="CardBgBrush" Color="{StaticResource CardBgColor}"/>
+        <SolidColorBrush x:Key="SubtleBgBrush" Color="{StaticResource SubtleBgColor}"/>
+        <SolidColorBrush x:Key="BorderBrushLight" Color="{StaticResource BorderColor}"/>
+        <SolidColorBrush x:Key="ControlBorderBrush" Color="{StaticResource ControlBorderColor}"/>
+        <SolidColorBrush x:Key="TextPrimaryBrush" Color="{StaticResource TextPrimaryColor}"/>
+        <SolidColorBrush x:Key="TextSecondaryBrush" Color="{StaticResource TextSecondaryColor}"/>
+        <SolidColorBrush x:Key="TextMutedBrush" Color="{StaticResource TextMutedColor}"/>
+        <SolidColorBrush x:Key="AccentBrush" Color="{StaticResource AccentColor}"/>
+        <SolidColorBrush x:Key="AccentHoverBrush" Color="{StaticResource AccentHoverColor}"/>
+        <SolidColorBrush x:Key="AccentPressedBrush" Color="{StaticResource AccentPressedColor}"/>
+        <SolidColorBrush x:Key="AccentSoftBgBrush" Color="{StaticResource AccentSoftBgColor}"/>
+
+        <!-- 跨平台字体回退链 -->
+        <FontFamily x:Key="UiFontFamily">PingFang SC, Microsoft YaHei UI, Segoe UI, Noto Sans CJK SC, WenQuanYi Micro Hei, Inter, sans-serif</FontFamily>
+        <FontFamily x:Key="MonoFontFamily">SF Mono, Consolas, JetBrains Mono, DejaVu Sans Mono, Noto Sans Mono, monospace</FontFamily>
+
+        <!-- 按钮与输入框渐变边框 -->
+        <LinearGradientBrush x:Key="Win11ControlBorderBrush" StartPoint="0%,0%" EndPoint="0%,100%">
+            <GradientStop Color="#E0E0E0" Offset="0"/>
+            <GradientStop Color="#E0E0E0" Offset="0.88"/>
+            <GradientStop Color="#BDBDBD" Offset="1"/>
+        </LinearGradientBrush>
+
+        <LinearGradientBrush x:Key="Win11InputBorderBrush" StartPoint="0%,0%" EndPoint="0%,100%">
+            <GradientStop Color="#DEDEDE" Offset="0"/>
+            <GradientStop Color="#DEDEDE" Offset="0.90"/>
+            <GradientStop Color="#8A8A8A" Offset="1"/>
+        </LinearGradientBrush>
+    </Styles.Resources>
+
+    <!-- 1. Fluent 标准按钮 -->
+    <Style Selector="Button.fluent">
+        <Setter Property="Height" Value="30"/>
+        <Setter Property="MinHeight" Value="30"/>
+        <Setter Property="Padding" Value="12,0"/>
+        <Setter Property="Background" Value="#FFFFFF"/>
+        <Setter Property="BorderBrush" Value="{StaticResource Win11ControlBorderBrush}"/>
+        <Setter Property="BorderThickness" Value="1"/>
+        <Setter Property="CornerRadius" Value="4"/>
+        <Setter Property="Foreground" Value="{StaticResource TextPrimaryBrush}"/>
+        <Setter Property="FontSize" Value="12.5"/>
+        <Setter Property="Cursor" Value="Hand"/>
+        <Setter Property="HorizontalContentAlignment" Value="Center"/>
+        <Setter Property="VerticalContentAlignment" Value="Center"/>
+    </Style>
+    <Style Selector="Button.fluent:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+        <Setter Property="Background" Value="#F6F6F6"/>
+        <Setter Property="BorderBrush" Value="{StaticResource Win11ControlBorderBrush}"/>
+    </Style>
+    <Style Selector="Button.fluent:pressed /template/ ContentPresenter#PART_ContentPresenter">
+        <Setter Property="Background" Value="#EFEFEF"/>
+        <Setter Property="BorderBrush" Value="#D6D6D6"/>
+    </Style>
+    <Style Selector="Button.fluent:disabled /template/ ContentPresenter#PART_ContentPresenter">
+        <Setter Property="Background" Value="#F7F7F7"/>
+        <Setter Property="BorderBrush" Value="#E6E6E6"/>
+        <Setter Property="Foreground" Value="#A0A0A0"/>
+    </Style>
+
+    <!-- 2. Fluent 主操作按钮 -->
+    <Style Selector="Button.primary">
+        <Setter Property="Height" Value="30"/>
+        <Setter Property="MinHeight" Value="30"/>
+        <Setter Property="Padding" Value="12,0"/>
+        <Setter Property="Background" Value="{StaticResource AccentBrush}"/>
+        <Setter Property="BorderBrush" Value="#0056A3"/>
+        <Setter Property="BorderThickness" Value="1"/>
+        <Setter Property="CornerRadius" Value="4"/>
+        <Setter Property="Foreground" Value="#FFFFFF"/>
+        <Setter Property="FontWeight" Value="SemiBold"/>
+        <Setter Property="FontSize" Value="12.5"/>
+        <Setter Property="Cursor" Value="Hand"/>
+        <Setter Property="HorizontalContentAlignment" Value="Center"/>
+        <Setter Property="VerticalContentAlignment" Value="Center"/>
+    </Style>
+    <Style Selector="Button.primary:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+        <Setter Property="Background" Value="{StaticResource AccentHoverBrush}"/>
+        <Setter Property="BorderBrush" Value="#0056A3"/>
+        <Setter Property="Foreground" Value="#FFFFFF"/>
+    </Style>
+    <Style Selector="Button.primary:pressed /template/ ContentPresenter#PART_ContentPresenter">
+        <Setter Property="Background" Value="{StaticResource AccentPressedBrush}"/>
+        <Setter Property="BorderBrush" Value="#004578"/>
+        <Setter Property="Foreground" Value="#FFFFFF"/>
+    </Style>
+    <Style Selector="Button.primary:disabled /template/ ContentPresenter#PART_ContentPresenter">
+        <Setter Property="Background" Value="#BFD7EC"/>
+        <Setter Property="BorderBrush" Value="#B4CFE7"/>
+        <Setter Property="Foreground" Value="#FFFFFF"/>
+    </Style>
+
+    <!-- 3. Fluent 轻量按钮 -->
+    <Style Selector="Button.subtle">
+        <Setter Property="Height" Value="26"/>
+        <Setter Property="MinHeight" Value="26"/>
+        <Setter Property="Padding" Value="8,0"/>
+        <Setter Property="Background" Value="Transparent"/>
+        <Setter Property="BorderBrush" Value="Transparent"/>
+        <Setter Property="BorderThickness" Value="1"/>
+        <Setter Property="CornerRadius" Value="4"/>
+        <Setter Property="Foreground" Value="{StaticResource TextPrimaryBrush}"/>
+        <Setter Property="FontSize" Value="12.5"/>
+        <Setter Property="Cursor" Value="Hand"/>
+        <Setter Property="HorizontalContentAlignment" Value="Center"/>
+        <Setter Property="VerticalContentAlignment" Value="Center"/>
+    </Style>
+    <Style Selector="Button.subtle:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+        <Setter Property="Background" Value="#ECECEC"/>
+        <Setter Property="BorderBrush" Value="Transparent"/>
+    </Style>
+    <Style Selector="Button.subtle:pressed /template/ ContentPresenter#PART_ContentPresenter">
+        <Setter Property="Background" Value="#E2E2E2"/>
+        <Setter Property="BorderBrush" Value="Transparent"/>
+    </Style>
+    <Style Selector="Button.subtle:disabled /template/ ContentPresenter#PART_ContentPresenter">
+        <Setter Property="Background" Value="Transparent"/>
+        <Setter Property="Foreground" Value="#A5A5A5"/>
+    </Style>
+
+    <!-- 4. 无边框文本链接按钮 -->
+    <Style Selector="Button.link">
+        <Setter Property="Background" Value="Transparent"/>
+        <Setter Property="BorderThickness" Value="0"/>
+        <Setter Property="Padding" Value="0"/>
+        <Setter Property="MinHeight" Value="0"/>
+        <Setter Property="Cursor" Value="Hand"/>
+        <Setter Property="HorizontalAlignment" Value="Left"/>
+        <Setter Property="VerticalAlignment" Value="Center"/>
+    </Style>
+    <Style Selector="Button.link:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+        <Setter Property="Background" Value="Transparent"/>
+    </Style>
+    <Style Selector="Button.link:pointerover TextBlock">
+        <Setter Property="TextDecorations" Value="Underline"/>
+    </Style>
+    <Style Selector="Button.link:disabled">
+        <Setter Property="Cursor" Value="Arrow"/>
+    </Style>
+
+    <!-- 5. Fluent 切换按钮 -->
+    <Style Selector="ToggleButton.fluent">
+        <Setter Property="Height" Value="30"/>
+        <Setter Property="MinHeight" Value="30"/>
+        <Setter Property="Padding" Value="10,0"/>
+        <Setter Property="Background" Value="#FFFFFF"/>
+        <Setter Property="BorderBrush" Value="{StaticResource Win11ControlBorderBrush}"/>
+        <Setter Property="BorderThickness" Value="1"/>
+        <Setter Property="CornerRadius" Value="4"/>
+        <Setter Property="Foreground" Value="{StaticResource TextPrimaryBrush}"/>
+        <Setter Property="FontSize" Value="12.5"/>
+        <Setter Property="Cursor" Value="Hand"/>
+        <Setter Property="HorizontalContentAlignment" Value="Center"/>
+        <Setter Property="VerticalContentAlignment" Value="Center"/>
+    </Style>
+    <Style Selector="ToggleButton.fluent:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+        <Setter Property="Background" Value="#F5F5F5"/>
+        <Setter Property="BorderBrush" Value="{StaticResource Win11ControlBorderBrush}"/>
+    </Style>
+    <Style Selector="ToggleButton.fluent:checked /template/ ContentPresenter#PART_ContentPresenter">
+        <Setter Property="Background" Value="{StaticResource AccentSoftBgBrush}"/>
+        <Setter Property="BorderBrush" Value="#9CC2E5"/>
+        <Setter Property="Foreground" Value="#004E8C"/>
+    </Style>
+
+    <!-- 6. 分段筛选单选按钮 -->
+    <Style Selector="RadioButton.segment">
+        <Setter Property="Height" Value="26"/>
+        <Setter Property="MinHeight" Value="26"/>
+        <Setter Property="MinWidth" Value="0"/>
+        <Setter Property="Padding" Value="10,0"/>
+        <Setter Property="FontSize" Value="12"/>
+        <Setter Property="Foreground" Value="{StaticResource TextSecondaryBrush}"/>
+        <Setter Property="Cursor" Value="Hand"/>
+        <Setter Property="Template">
+            <ControlTemplate>
+                <Border x:Name="Bd"
+                        Background="Transparent"
+                        BorderBrush="Transparent"
+                        BorderThickness="1"
+                        CornerRadius="3"
+                        Padding="{TemplateBinding Padding}">
+                    <ContentPresenter HorizontalAlignment="Center"
+                                      VerticalAlignment="Center"
+                                      Content="{TemplateBinding Content}"
+                                      ContentTemplate="{TemplateBinding ContentTemplate}"/>
+                </Border>
+            </ControlTemplate>
+        </Setter>
+    </Style>
+    <Style Selector="RadioButton.segment:pointerover /template/ Border#Bd">
+        <Setter Property="Background" Value="#EFEFEF"/>
+    </Style>
+    <Style Selector="RadioButton.segment:checked /template/ Border#Bd">
+        <Setter Property="Background" Value="#FFFFFF"/>
+        <Setter Property="BorderBrush" Value="#DCDCDC"/>
+    </Style>
+    <Style Selector="RadioButton.segment:checked">
+        <Setter Property="Foreground" Value="{StaticResource TextPrimaryBrush}"/>
+        <Setter Property="FontWeight" Value="SemiBold"/>
+    </Style>
+
+    <!-- 7. Fluent 输入框 -->
+    <Style Selector="TextBox.fluent">
+        <Setter Property="Height" Value="30"/>
+        <Setter Property="MinHeight" Value="30"/>
+        <Setter Property="Padding" Value="8,0"/>
+        <Setter Property="VerticalContentAlignment" Value="Center"/>
+        <Setter Property="Background" Value="#FFFFFF"/>
+        <Setter Property="Foreground" Value="{StaticResource TextPrimaryBrush}"/>
+        <Setter Property="CaretBrush" Value="{StaticResource AccentBrush}"/>
+        <Setter Property="BorderBrush" Value="{StaticResource Win11InputBorderBrush}"/>
+        <Setter Property="BorderThickness" Value="1"/>
+        <Setter Property="CornerRadius" Value="4"/>
+        <Setter Property="FontSize" Value="12.5"/>
+    </Style>
+    <Style Selector="TextBox.fluent:focus /template/ Border#PART_BorderElement">
+        <Setter Property="BorderBrush" Value="{StaticResource AccentBrush}"/>
+        <Setter Property="BorderThickness" Value="1,1,1,2"/>
+    </Style>
+    <Style Selector="TextBox.fluent:disabled /template/ Border#PART_BorderElement">
+        <Setter Property="Background" Value="#F6F6F6"/>
+    </Style>
+
+    <!-- 8. Fluent 复选框 -->
+    <Style Selector="CheckBox.fluent">
+        <Setter Property="Foreground" Value="{StaticResource TextPrimaryBrush}"/>
+        <Setter Property="FontSize" Value="12.5"/>
+        <Setter Property="VerticalContentAlignment" Value="Center"/>
+        <Setter Property="Cursor" Value="Hand"/>
+        <Setter Property="MinHeight" Value="24"/>
+    </Style>
+
+    <!-- 9. Fluent 进度条 -->
+    <Style Selector="ProgressBar.fluent">
+        <Setter Property="Height" Value="4"/>
+        <Setter Property="MinHeight" Value="4"/>
+        <Setter Property="CornerRadius" Value="2"/>
+        <Setter Property="Foreground" Value="{StaticResource AccentBrush}"/>
+        <Setter Property="Background" Value="#E0E0E0"/>
+    </Style>
+
+    <!-- 10. DataGrid 样式 -->
+    <Style Selector="DataGridColumnHeader">
+        <Setter Property="Background" Value="#FAFAFA"/>
+        <Setter Property="Foreground" Value="{StaticResource TextSecondaryBrush}"/>
+        <Setter Property="FontSize" Value="12"/>
+        <Setter Property="FontWeight" Value="SemiBold"/>
+        <Setter Property="MinHeight" Value="34"/>
+        <Setter Property="Padding" Value="10,0"/>
+        <Setter Property="BorderBrush" Value="#E6E6E6"/>
+        <Setter Property="BorderThickness" Value="0,0,0,1"/>
+        <Setter Property="Cursor" Value="Hand"/>
+    </Style>
+    <Style Selector="DataGridRow">
+        <Setter Property="MinHeight" Value="36"/>
+        <Setter Property="Background" Value="#FFFFFF"/>
+    </Style>
+    <Style Selector="DataGridRow:pointerover">
+        <Setter Property="Background" Value="#F4F8FD"/>
+    </Style>
+    <Style Selector="DataGridRow:selected">
+        <Setter Property="Background" Value="#EBF3FC"/>
+    </Style>
+    <Style Selector="DataGridCell">
+        <Setter Property="Padding" Value="6,0"/>
+        <Setter Property="BorderThickness" Value="0"/>
+        <Setter Property="Foreground" Value="{StaticResource TextPrimaryBrush}"/>
+    </Style>
+
+</Styles>
