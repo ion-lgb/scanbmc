@@ -1,0 +1,1258 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ScanBMC — 跨平台局域网 BMC 发现与巡检工具下载</title>
+  <meta name="description" content="ScanBMC 是一款跨平台（Windows / macOS / Linux）局域网服务器 BMC 发现与安全巡检工具，支持 IPMI RMCP、Get Device ID、ASF、Redfish 与 HTTPS 证书巡检。" />
+  <link rel="icon" href="favicon.ico" />
+  <link rel="apple-touch-icon" href="scanbmc.png" />
+  <style>
+    :root {
+      --bg: #f3f6fa;
+      --surface: #ffffff;
+      --surface-alt: #f8fafd;
+      --border: #dfe6ef;
+      --border-strong: #c8d3e2;
+      --text: #1a1f29;
+      --text-muted: #566376;
+      --accent: #0067c0;
+      --accent-hover: #0058a6;
+      --accent-soft: #e8f2fc;
+      --green-bg: #dff6dd;
+      --green-fg: #107c10;
+      --amber-bg: #fff4ce;
+      --amber-fg: #8a5300;
+      --shadow-sm: 0 2px 8px rgba(15, 23, 42, 0.05);
+      --shadow-md: 0 10px 30px rgba(15, 23, 42, 0.08);
+      --radius: 12px;
+      --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;
+      --sans: -apple-system, BlinkMacSystemFont, "Segoe UI Variable", "Segoe UI", "PingFang SC", "Microsoft YaHei", system-ui, sans-serif;
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      font-family: var(--sans);
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.6;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    a { color: var(--accent); text-decoration: none; }
+    a:hover { text-decoration: underline; }
+
+    .container {
+      width: 100%;
+      max-width: 1100px;
+      margin: 0 auto;
+      padding: 0 20px;
+    }
+
+    /* Top Nav */
+    header {
+      position: sticky;
+      top: 0;
+      z-index: 20;
+      background: rgba(243, 246, 250, 0.88);
+      backdrop-filter: blur(12px);
+      border-bottom: 1px solid var(--border);
+    }
+
+    .nav {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      height: 64px;
+      gap: 16px;
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-weight: 700;
+      font-size: 18px;
+      color: var(--text);
+    }
+
+    .brand img {
+      width: 30px;
+      height: 30px;
+      border-radius: 7px;
+    }
+
+    .nav-actions {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+
+    .nav-link {
+      font-size: 14px;
+      font-weight: 500;
+      color: var(--text-muted);
+      padding: 6px 10px;
+      border-radius: 8px;
+    }
+
+    .nav-link:hover {
+      background: rgba(0, 103, 192, 0.08);
+      color: var(--accent);
+      text-decoration: none;
+    }
+
+    .lang-btn {
+      border: 1px solid var(--border-strong);
+      background: var(--surface);
+      color: var(--text);
+      font-family: var(--sans);
+      font-size: 13px;
+      font-weight: 600;
+      padding: 6px 12px;
+      border-radius: 8px;
+      cursor: pointer;
+    }
+
+    .lang-btn:hover {
+      border-color: var(--accent);
+      color: var(--accent);
+    }
+
+    /* Hero */
+    .hero {
+      padding: 48px 0 36px;
+    }
+
+    .hero-card {
+      background: linear-gradient(135deg, #ffffff 0%, #f5f9ff 100%);
+      border: 1px solid var(--border);
+      border-radius: 18px;
+      padding: 36px;
+      box-shadow: var(--shadow-md);
+      display: grid;
+      grid-template-columns: 1.35fr 0.9fr;
+      gap: 28px;
+      align-items: center;
+    }
+
+    .pill-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-bottom: 14px;
+    }
+
+    .pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 12.5px;
+      font-weight: 600;
+      padding: 4px 10px;
+      border-radius: 999px;
+      background: var(--accent-soft);
+      color: var(--accent);
+    }
+
+    .pill.green {
+      background: var(--green-bg);
+      color: var(--green-fg);
+    }
+
+    h1 {
+      margin: 0 0 12px;
+      font-size: clamp(28px, 4vw, 38px);
+      line-height: 1.2;
+      letter-spacing: -0.02em;
+    }
+
+    .hero-desc {
+      margin: 0 0 22px;
+      color: var(--text-muted);
+      font-size: 15.5px;
+    }
+
+    .cta-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 12px;
+      align-items: center;
+    }
+
+    .btn-primary {
+      display: inline-flex;
+      align-items: center;
+      gap: 10px;
+      background: var(--accent);
+      color: #ffffff;
+      border: none;
+      border-radius: 10px;
+      padding: 13px 22px;
+      font-size: 15px;
+      font-weight: 600;
+      cursor: pointer;
+      box-shadow: 0 4px 14px rgba(0, 103, 192, 0.25);
+      transition: background 0.15s ease, transform 0.1s ease;
+    }
+
+    .btn-primary:hover {
+      background: var(--accent-hover);
+      text-decoration: none;
+      transform: translateY(-1px);
+    }
+
+    .btn-secondary {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      background: var(--surface);
+      color: var(--text);
+      border: 1px solid var(--border-strong);
+      border-radius: 10px;
+      padding: 12px 18px;
+      font-size: 14.5px;
+      font-weight: 600;
+    }
+
+    .btn-secondary:hover {
+      border-color: var(--accent);
+      color: var(--accent);
+      text-decoration: none;
+    }
+
+    .hero-meta {
+      margin-top: 12px;
+      font-size: 13px;
+      color: var(--text-muted);
+    }
+
+    .hero-side {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 20px;
+      box-shadow: var(--shadow-sm);
+    }
+
+    .hero-side-title {
+      font-size: 13px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      color: var(--text-muted);
+      margin-bottom: 12px;
+    }
+
+    .stat-list {
+      list-style: none;
+      padding: 0;
+      margin: 0;
+      display: grid;
+      gap: 10px;
+    }
+
+    .stat-list li {
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+      gap: 10px;
+      font-size: 13.5px;
+      padding-bottom: 8px;
+      border-bottom: 1px dashed var(--border);
+    }
+
+    .stat-list li:last-child {
+      padding-bottom: 0;
+      border-bottom: none;
+    }
+
+    .stat-label { color: var(--text-muted); }
+    .stat-val { font-weight: 600; text-align: right; }
+
+    /* Sections */
+    section {
+      padding: 24px 0;
+    }
+
+    .section-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-end;
+      flex-wrap: wrap;
+      gap: 12px;
+      margin-bottom: 18px;
+    }
+
+    h2 {
+      margin: 0;
+      font-size: 22px;
+      letter-spacing: -0.01em;
+    }
+
+    .section-sub {
+      margin: 4px 0 0;
+      font-size: 14px;
+      color: var(--text-muted);
+    }
+
+    /* Platform Tabs */
+    .tabs {
+      display: inline-flex;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 4px;
+      gap: 4px;
+      margin-bottom: 18px;
+    }
+
+    .tab-btn {
+      border: none;
+      background: transparent;
+      color: var(--text-muted);
+      font-family: var(--sans);
+      font-size: 14px;
+      font-weight: 600;
+      padding: 8px 18px;
+      border-radius: 7px;
+      cursor: pointer;
+    }
+
+    .tab-btn.active {
+      background: var(--accent);
+      color: #ffffff;
+    }
+
+    .download-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 16px;
+    }
+
+    .dl-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 20px;
+      box-shadow: var(--shadow-sm);
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+
+    .dl-card-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .dl-card h3 {
+      margin: 0;
+      font-size: 17px;
+    }
+
+    .dl-badge {
+      font-size: 12px;
+      font-weight: 600;
+      padding: 3px 9px;
+      border-radius: 6px;
+      background: var(--surface-alt);
+      border: 1px solid var(--border);
+      color: var(--text-muted);
+    }
+
+    .dl-desc {
+      margin: 0;
+      font-size: 13.5px;
+      color: var(--text-muted);
+    }
+
+    .arch-list {
+      display: grid;
+      gap: 10px;
+    }
+
+    .arch-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+      padding: 12px 14px;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      background: var(--surface-alt);
+    }
+
+    .arch-info {
+      min-width: 0;
+    }
+
+    .arch-name {
+      font-weight: 600;
+      font-size: 14px;
+    }
+
+    .arch-file {
+      font-family: var(--mono);
+      font-size: 12px;
+      color: var(--text-muted);
+      word-break: break-all;
+    }
+
+    .arch-btn {
+      flex-shrink: 0;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      background: var(--accent);
+      color: #ffffff;
+      font-size: 13px;
+      font-weight: 600;
+      padding: 8px 14px;
+      border-radius: 8px;
+    }
+
+    .arch-btn:hover {
+      background: var(--accent-hover);
+      text-decoration: none;
+    }
+
+    /* Platform Notes + Verify */
+    .note-box {
+      margin-top: 16px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 18px 20px;
+      display: grid;
+      gap: 12px;
+    }
+
+    .note-banner {
+      background: var(--amber-bg);
+      color: var(--amber-fg);
+      padding: 10px 14px;
+      border-radius: 8px;
+      font-size: 13.5px;
+      font-weight: 500;
+    }
+
+    .cmd-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      background: #0f172a;
+      color: #e2e8f0;
+      padding: 10px 14px;
+      border-radius: 9px;
+      font-family: var(--mono);
+      font-size: 12.5px;
+      overflow-x: auto;
+    }
+
+    .cmd-row code {
+      white-space: pre;
+    }
+
+    .copy-btn {
+      flex-shrink: 0;
+      border: 1px solid rgba(255, 255, 255, 0.22);
+      background: rgba(255, 255, 255, 0.08);
+      color: #ffffff;
+      font-family: var(--sans);
+      font-size: 12px;
+      font-weight: 600;
+      padding: 5px 10px;
+      border-radius: 6px;
+      cursor: pointer;
+    }
+
+    .copy-btn:hover {
+      background: rgba(255, 255, 255, 0.18);
+    }
+
+    /* Features */
+    .feature-grid {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 16px;
+    }
+
+    .feat-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 18px;
+      box-shadow: var(--shadow-sm);
+    }
+
+    .feat-card h3 {
+      margin: 0 0 8px;
+      font-size: 16px;
+    }
+
+    .feat-card p {
+      margin: 0;
+      font-size: 13.5px;
+      color: var(--text-muted);
+    }
+
+    .vendor-tags {
+      margin-top: 14px;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+
+    .vendor-tag {
+      font-size: 12.5px;
+      font-weight: 500;
+      padding: 4px 10px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 999px;
+      color: var(--text-muted);
+    }
+
+    /* CLI & Release Notes */
+    .two-col {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 16px;
+    }
+
+    .panel {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 20px;
+      box-shadow: var(--shadow-sm);
+    }
+
+    .panel h3 {
+      margin: 0 0 12px;
+      font-size: 17px;
+    }
+
+    .cli-stack {
+      display: grid;
+      gap: 10px;
+    }
+
+    .cli-label {
+      font-size: 12.5px;
+      color: var(--text-muted);
+      margin-bottom: 4px;
+    }
+
+    .release-notes-list {
+      margin: 0;
+      padding-left: 18px;
+      font-size: 13.5px;
+      color: var(--text-muted);
+      display: grid;
+      gap: 6px;
+    }
+
+    .release-notes-heading {
+      font-size: 14px;
+      font-weight: 700;
+      color: var(--text);
+      margin: 10px 0 4px;
+    }
+
+    footer {
+      margin-top: 28px;
+      padding: 24px 0 40px;
+      border-top: 1px solid var(--border);
+      font-size: 13px;
+      color: var(--text-muted);
+      display: flex;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 12px;
+    }
+
+    @media (max-width: 860px) {
+      .hero-card,
+      .download-grid,
+      .feature-grid,
+      .two-col {
+        grid-template-columns: 1fr;
+      }
+      .hero-card { padding: 24px; }
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="container nav">
+      <a class="brand" href="#top">
+        <img src="scanbmc.png" alt="ScanBMC Icon" />
+        <span>ScanBMC</span>
+      </a>
+      <div class="nav-actions">
+        <a class="nav-link" href="#downloads" data-i18n="navDownloads">下载安装包</a>
+        <a class="nav-link" href="#features" data-i18n="navFeatures">核心特性</a>
+        <a class="nav-link" href="#cli" data-i18n="navCli">CLI 用法</a>
+        <a class="nav-link" href="https://github.com/ion-lgb/scanbmc" target="_blank" rel="noopener">GitHub</a>
+        <button class="lang-btn" id="langToggle" type="button">English</button>
+      </div>
+    </div>
+  </header>
+
+  <main class="container" id="top">
+    <section class="hero">
+      <div class="hero-card">
+        <div>
+          <div class="pill-row">
+            <span class="pill" id="versionPill">v3.0.1</span>
+            <span class="pill green" data-i18n="pillReadOnly">严格只读 · 零弱口令爆破</span>
+            <span class="pill" data-i18n="pillRuntime">无需预装 .NET 运行时</span>
+          </div>
+          <h1 data-i18n="heroTitle">跨平台局域网 BMC 发现与安全巡检工具</h1>
+          <p class="hero-desc" data-i18n="heroDesc">
+            通过真实 IPMI RMCP、Get Device ID、ASF Ping、Redfish 与 HTTP(S) 解压指纹探测验证服务器 BMC，避免把普通 Web 服务或代理 TUN 假开放误判为带外管理口。支持 Windows、macOS 与 Linux（x64 / arm64）。
+          </p>
+          <div class="cta-row">
+            <a class="btn-primary" id="primaryDownloadBtn" href="https://github.com/ion-lgb/scanbmc/releases/latest">
+              <span id="primaryDownloadLabel">下载最新版本</span>
+            </a>
+            <a class="btn-secondary" href="https://github.com/ion-lgb/scanbmc/releases" target="_blank" rel="noopener" data-i18n="allReleases">
+              查看全部 Releases
+            </a>
+          </div>
+          <div class="hero-meta" id="heroMeta"></div>
+        </div>
+
+        <div class="hero-side">
+          <div class="hero-side-title" data-i18n="releaseInfoTitle">当前发行版信息</div>
+          <ul class="stat-list">
+            <li>
+              <span class="stat-label" data-i18n="statVersion">最新版本</span>
+              <span class="stat-val" id="statVersionVal">v3.0.1</span>
+            </li>
+            <li>
+              <span class="stat-label" data-i18n="statDate">发布日期</span>
+              <span class="stat-val" id="statDateVal">2026-12-02</span>
+            </li>
+            <li>
+              <span class="stat-label" data-i18n="statDetected">检测本机平台</span>
+              <span class="stat-val" id="statDetectedVal">-</span>
+            </li>
+            <li>
+              <span class="stat-label" data-i18n="statChecksums">SHA256 校验</span>
+              <span class="stat-val">
+                <a id="checksumLink" href="https://github.com/ion-lgb/scanbmc/releases/latest" target="_blank" rel="noopener">SHA256SUMS.txt</a>
+              </span>
+            </li>
+          </ul>
+        </div>
+      </div>
+    </section>
+
+    <section id="downloads">
+      <div class="section-head">
+        <div>
+          <h2 data-i18n="dlHeading">选择系统与架构下载</h2>
+          <p class="section-sub" data-i18n="dlSub">所有安装包均已内置 .NET 8 运行时，下载后即可直接运行。</p>
+        </div>
+      </div>
+
+      <div class="tabs" role="tablist">
+        <button class="tab-btn" type="button" data-os="windows">Windows</button>
+        <button class="tab-btn" type="button" data-os="macos">macOS</button>
+        <button class="tab-btn" type="button" data-os="linux">Linux</button>
+      </div>
+
+      <div class="download-grid" id="downloadGrid"></div>
+
+      <div class="note-box">
+        <div class="note-banner" id="osNoteText"></div>
+        <div>
+          <div class="cli-label" id="verifyLabel"></div>
+          <div class="cmd-row">
+            <code id="verifyCmd"></code>
+            <button class="copy-btn" type="button" data-copy-target="verifyCmd" data-i18n="copyBtn">复制</button>
+          </div>
+        </div>
+        <div id="extraCmdBlock" style="display:none;">
+          <div class="cli-label" id="extraCmdLabel"></div>
+          <div class="cmd-row">
+            <code id="extraCmd"></code>
+            <button class="copy-btn" type="button" data-copy-target="extraCmd" data-i18n="copyBtn">复制</button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section id="features">
+      <div class="section-head">
+        <div>
+          <h2 data-i18n="featHeading">核心能力与协议验证</h2>
+          <p class="section-sub" data-i18n="featSub">仅当拿到真实带外管理协议应答时才标记为「确认」，兼顾高速扫描与零入侵安全性。</p>
+        </div>
+      </div>
+
+      <div class="feature-grid">
+        <div class="feat-card">
+          <h3 data-i18n="f1Title">真实带外协议探测</h3>
+          <p data-i18n="f1Desc">原生实现 UDP/623 IPMI Get Channel Auth Cap、Get Device ID（IPMI 2.0 Table 20-2）与 ASF Presence Ping，以及 /redfish/v1/ JSON 服务根验证。</p>
+        </div>
+        <div class="feat-card">
+          <h3 data-i18n="f2Title">安全与证书自动巡检</h3>
+          <p data-i18n="f2Desc">自动告警 IPMI 匿名登录与空用户名风险；提取 HTTPS X.509 证书有效期并标记已过期或 30 天内到期证书，兼容老旧 BMC 的 TLS 回退。</p>
+        </div>
+        <div class="feat-card">
+          <h3 data-i18n="f3Title">高速并发与代理防误报</h3>
+          <p data-i18n="f3Desc">Keep-Alive 连接复用与 UDP 错峰加速，自动跳过 Clash/Mihomo 等代理 TUN 虚拟网段，并通过金丝雀闭端口验证过滤透明代理假开放。</p>
+        </div>
+      </div>
+
+      <div class="vendor-tags" aria-label="Supported BMC Vendors">
+        <span class="vendor-tag">Dell iDRAC</span>
+        <span class="vendor-tag">HPE iLO</span>
+        <span class="vendor-tag">Supermicro / ATEN</span>
+        <span class="vendor-tag">AMI MegaRAC</span>
+        <span class="vendor-tag">华为 iBMC</span>
+        <span class="vendor-tag">Lenovo XClarity / IMM</span>
+        <span class="vendor-tag">Cisco IMC</span>
+        <span class="vendor-tag">Fujitsu iRMC</span>
+        <span class="vendor-tag">Inspur 浪潮</span>
+        <span class="vendor-tag">H3C HDM</span>
+        <span class="vendor-tag">ASRock Rack</span>
+        <span class="vendor-tag">Gigabyte / Tyan</span>
+        <span class="vendor-tag">OpenBMC</span>
+      </div>
+    </section>
+
+    <section id="cli">
+      <div class="two-col">
+        <div class="panel">
+          <h3 data-i18n="cliHeading">命令行 (scanbmc-cli) 快速示例</h3>
+          <div class="cli-stack">
+            <div>
+              <div class="cli-label" data-i18n="cliEx1">自动检测本机活动网段并输出表格</div>
+              <div class="cmd-row">
+                <code id="cliCmd1">scanbmc-cli</code>
+                <button class="copy-btn" type="button" data-copy-target="cliCmd1" data-i18n="copyBtn">复制</button>
+              </div>
+            </div>
+            <div>
+              <div class="cli-label" data-i18n="cliEx2">仅扫描 ARP 邻居并导出带告警的 CSV 报告</div>
+              <div class="cmd-row">
+                <code id="cliCmd2">scanbmc-cli --arp-only --warnings-only --format csv -o alerts.csv</code>
+                <button class="copy-btn" type="button" data-copy-target="cliCmd2" data-i18n="copyBtn">复制</button>
+              </div>
+            </div>
+            <div>
+              <div class="cli-label" data-i18n="cliEx3">扫描指定 CIDR 网段并输出 JSON</div>
+              <div class="cmd-row">
+                <code id="cliCmd3">scanbmc-cli 192.168.1.0/24 --format json -o bmc.json</code>
+                <button class="copy-btn" type="button" data-copy-target="cliCmd3" data-i18n="copyBtn">复制</button>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="panel">
+          <h3 id="notesTitle">最新更新日志</h3>
+          <div id="releaseNotesContainer"></div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="container">
+    <div>
+      <span>ScanBMC · MIT License · </span>
+      <a href="https://github.com/ion-lgb/scanbmc" target="_blank" rel="noopener">github.com/ion-lgb/scanbmc</a>
+    </div>
+    <div data-i18n="footerTip">本页面会自动同步 GitHub Releases 最新版本资产</div>
+  </footer>
+
+  <script>
+    (function () {
+      const REPO = "ion-lgb/scanbmc";
+      const FALLBACK_VERSION = "3.0.1";
+      const FALLBACK_TAG = "v" + FALLBACK_VERSION;
+      const FALLBACK_DATE = "2026-12-02";
+
+      const I18N = {
+        zh: {
+          navDownloads: "下载安装包",
+          navFeatures: "核心特性",
+          navCli: "CLI 用法",
+          pillReadOnly: "严格只读 · 零弱口令爆破",
+          pillRuntime: "无需预装 .NET 运行时",
+          heroTitle: "跨平台局域网 BMC 发现与安全巡检工具",
+          heroDesc: "通过真实 IPMI RMCP、Get Device ID、ASF Ping、Redfish 与 HTTP(S) 解压指纹探测验证服务器 BMC，避免把普通 Web 服务或代理 TUN 假开放误判为带外管理口。支持 Windows、macOS 与 Linux（x64 / arm64）。",
+          allReleases: "查看全部 Releases",
+          releaseInfoTitle: "当前发行版信息",
+          statVersion: "最新版本",
+          statDate: "发布日期",
+          statDetected: "检测本机平台",
+          statChecksums: "SHA256 校验",
+          dlHeading: "选择系统与架构下载",
+          dlSub: "所有安装包均已内置 .NET 8 运行时，下载后即可直接运行。",
+          featHeading: "核心能力与协议验证",
+          featSub: "仅当拿到真实带外管理协议应答时才标记为「确认」，兼顾高速扫描与零入侵安全性。",
+          f1Title: "真实带外协议探测",
+          f1Desc: "原生实现 UDP/623 IPMI Get Channel Auth Cap、Get Device ID（IPMI 2.0 Table 20-2）与 ASF Presence Ping，以及 /redfish/v1/ JSON 服务根验证。",
+          f2Title: "安全与证书自动巡检",
+          f2Desc: "自动告警 IPMI 匿名登录与空用户名风险；提取 HTTPS X.509 证书有效期并标记已过期或 30 天内到期证书，兼容老旧 BMC 的 TLS 回退。",
+          f3Title: "高速并发与代理防误报",
+          f3Desc: "Keep-Alive 连接复用与 UDP 错峰加速，自动跳过 Clash/Mihomo 等代理 TUN 虚拟网段，并通过金丝雀闭端口验证过滤透明代理假开放。",
+          cliHeading: "命令行 (scanbmc-cli) 快速示例",
+          cliEx1: "自动检测本机活动网段并输出表格",
+          cliEx2: "仅扫描 ARP 邻居并导出带告警的 CSV 报告",
+          cliEx3: "扫描指定 CIDR 网段并输出 JSON",
+          notesTitle: "最新更新日志",
+          footerTip: "本页面会自动同步 GitHub Releases 最新版本资产",
+          copyBtn: "复制",
+          copiedBtn: "已复制",
+          guiTitle: "桌面图形版 (GUI)",
+          guiBadge: "Avalonia 桌面端",
+          cliTitle: "命令行版 (CLI)",
+          cliBadge: "scanbmc-cli",
+          guiDescWin: "独立单文件 .exe，双击即可启动图形界面并支持 CSV / JSON 一键导出。",
+          cliDescWin: "零依赖命令行扫描器，适合批处理脚本、定时任务与管道输出。",
+          guiDescMac: "解压得到 ScanBMC.app，可拖入「应用程序」文件夹运行。",
+          cliDescMac: "轻量终端二进制包，支持与桌面端一致的 JSON / CSV 导出能力。",
+          guiDescLinux: "包含单文件可执行程序、应用图标与 .desktop 桌面启动入口。",
+          cliDescLinux: "面向无桌面服务器与 SSH 运维环境的独立静态命令行程序。",
+          dlBtn: "下载",
+          primaryPrefix: "立即下载",
+          verifyLabel: "下载后核验 SHA256 校验值：",
+          osNoteWin: "提示：Windows 发行包未购置商业代码签名证书，SmartScreen 首次弹窗时请点击「更多信息 → 仍要运行」。",
+          osNoteMac: "提示：macOS .app 仅做 ad-hoc 签名未经过 Apple 公证；若首次打开受 Gatekeeper 拦截，请在终端执行下方命令解除隔离属性：",
+          osNoteLinux: "提示：Linux 桌面端需要基础 X11/字体运行时库（如 libfontconfig1、libx11-6、libice6、libsm6）；无桌面服务器推荐直接使用 scanbmc-cli。",
+          macGatekeeperLabel: "解除 macOS Gatekeeper 隔离：",
+          linuxExtractLabel: "解压并赋予执行权限：",
+          fallbackNotes: [
+            "阶段二 Web / Redfish 并发上限提升至 512，按主机与端口优先级调度并跳过冗余探测",
+            "HTTP/HTTPS 复用 Keep-Alive 连接，支持 204/304 立即返回与无长度响应 350ms 空闲截断",
+            "UDP/623 改用单套接字错峰探测，非 Web TCP Banner 超时缩短至 350ms",
+            "自动排除 198.18.0.0/15 FakeIP 与代理 TUN 网卡，并增加金丝雀闭端口假开放过滤"
+          ],
+          buildingNote: "注：若刚发布新标签，GitHub Actions 可能仍在构建当前版本产物；若下载链接暂返回 404，请稍候 2~3 分钟后刷新页面。"
+        },
+        en: {
+          navDownloads: "Downloads",
+          navFeatures: "Features",
+          navCli: "CLI Usage",
+          pillReadOnly: "Strictly Read-Only · Zero Brute-Force",
+          pillRuntime: "Self-Contained (.NET 8 Included)",
+          heroTitle: "Cross-Platform LAN BMC Discovery & Audit Tool",
+          heroDesc: "Validates server BMCs with real IPMI RMCP, Get Device ID, ASF Presence Ping, Redfish, and decompressed HTTP(S) fingerprinting so ordinary web servers or transparent proxy TUN interfaces are never misclassified. Runs natively on Windows, macOS, and Linux (x64 / arm64).",
+          allReleases: "All GitHub Releases",
+          releaseInfoTitle: "Latest Release",
+          statVersion: "Version",
+          statDate: "Published",
+          statDetected: "Detected Platform",
+          statChecksums: "Checksums",
+          dlHeading: "Download by Platform & Architecture",
+          dlSub: "Every package bundles the .NET 8 runtime — download and run directly.",
+          featHeading: "Core Capabilities & Protocol Trust",
+          featSub: "Only verified out-of-band management protocol responses earn a Confirmed badge.",
+          f1Title: "Protocol-Verified Probing",
+          f1Desc: "Native UDP/623 IPMI Get Channel Auth Cap, Get Device ID (IPMI 2.0 Table 20-2), ASF Presence Ping, and /redfish/v1/ JSON validation.",
+          f2Title: "Security & Cert Auditing",
+          f2Desc: "Flags anonymous IPMI login and null usernames; extracts peer HTTPS X.509 certs to highlight expired or soon-to-expire certificates with legacy TLS fallback.",
+          f3Title: "Fast & Proxy-Resilient",
+          f3Desc: "Keep-Alive connection reuse, staggered UDP probing, automatic exclusion of proxy TUN/FakeIP subnets (198.18.0.0/15), and canary closed-port verification.",
+          cliHeading: "CLI (scanbmc-cli) Quick Examples",
+          cliEx1: "Auto-detect active local subnets and print summary table",
+          cliEx2: "Scan ARP neighbors only and export alerts to CSV",
+          cliEx3: "Scan a CIDR subnet and export JSON",
+          notesTitle: "Latest Release Notes",
+          footerTip: "Automatically synced with the latest GitHub Release assets",
+          copyBtn: "Copy",
+          copiedBtn: "Copied",
+          guiTitle: "Desktop GUI",
+          guiBadge: "Avalonia UI",
+          cliTitle: "Command-Line (CLI)",
+          cliBadge: "scanbmc-cli",
+          guiDescWin: "Single-file .exe executable with Fluent UI and one-click CSV/JSON export.",
+          cliDescWin: "Zero-dependency CLI scanner ideal for scripts, scheduled tasks, and automation.",
+          guiDescMac: "Archive containing ScanBMC.app — extract and drag to Applications.",
+          cliDescMac: "Lightweight terminal binary with full JSON and CSV export support.",
+          guiDescLinux: "Tarball containing the single-file ScanBMC binary, icon, and .desktop entry.",
+          cliDescLinux: "Standalone static CLI binary built for headless Linux servers and SSH.",
+          dlBtn: "Download",
+          primaryPrefix: "Download",
+          verifyLabel: "Verify SHA256 checksum after download:",
+          osNoteWin: "Note: Windows binaries are unsigned. Click \"More info → Run anyway\" if SmartScreen prompts on first launch.",
+          osNoteMac: "Note: macOS .app bundles use ad-hoc signing without Apple notarization. If Gatekeeper blocks first launch, run:",
+          osNoteLinux: "Note: Linux GUI builds require standard X11/font runtime libs (libfontconfig1, libx11-6, libice6, libsm6). Use scanbmc-cli on headless servers.",
+          macGatekeeperLabel: "Clear macOS Gatekeeper quarantine:",
+          linuxExtractLabel: "Extract and run:",
+          fallbackNotes: [
+            "Raised Stage 2 Web/Redfish concurrency cap up to 512 with per-host port priority scheduling",
+            "Added HTTP/HTTPS Keep-Alive reuse, instant 204/304 header completion, and 350ms idle cutoff for unframed responses",
+            "Staggered single-socket UDP/623 probing and shortened non-web TCP banner read timeout to 350ms",
+            "Excluded 198.18.0.0/15 FakeIP / proxy TUN adapters and added canary closed-port verification"
+          ],
+          buildingNote: "Note: Right after a tag push, GitHub Actions may take 2–3 minutes to finish building all artifacts."
+        }
+      };
+
+      const state = {
+        lang: (navigator.language || "").toLowerCase().startsWith("zh") ? "zh" : "en",
+        os: "windows",
+        arch: "x64",
+        tag: FALLBACK_TAG,
+        version: FALLBACK_VERSION,
+        publishedAt: FALLBACK_DATE,
+        assetsByName: new Map(),
+        releaseNotesLines: null
+      };
+
+      function detectPlatform() {
+        const ua = (navigator.userAgent || "").toLowerCase();
+        const plat = ((navigator.userAgentData && navigator.userAgentData.platform) || navigator.platform || "").toLowerCase();
+        let os = "windows";
+        if (plat.includes("mac") || ua.includes("mac os") || ua.includes("macintosh")) os = "macos";
+        else if (plat.includes("linux") || ua.includes("linux")) os = "linux";
+
+        let arch = "x64";
+        if (ua.includes("arm64") || ua.includes("aarch64")) {
+          arch = "arm64";
+        } else if (os === "macos" && !ua.includes("intel")) {
+          arch = "arm64";
+        }
+        state.os = os;
+        state.arch = arch;
+
+        if (navigator.userAgentData && typeof navigator.userAgentData.getHighEntropyValues === "function") {
+          navigator.userAgentData.getHighEntropyValues(["architecture"]).then((vals) => {
+            if (vals && vals.architecture === "arm") {
+              state.arch = "arm64";
+              render();
+            }
+          }).catch(() => {});
+        }
+      }
+
+      function expectedName(kind, os, arch, ver) {
+        if (os === "windows") {
+          return kind === "gui"
+            ? `ScanBMC-${ver}-windows-${arch}.exe`
+            : `scanbmc-cli-${ver}-windows-${arch}.exe`;
+        }
+        if (os === "macos") {
+          return kind === "gui"
+            ? `ScanBMC-${ver}-macos-${arch}.zip`
+            : `scanbmc-cli-${ver}-macos-${arch}.tar.gz`;
+        }
+        return kind === "gui"
+          ? `ScanBMC-${ver}-linux-${arch}.tar.gz`
+          : `scanbmc-cli-${ver}-linux-${arch}.tar.gz`;
+      }
+
+      function resolveAsset(filename) {
+        const found = state.assetsByName.get(filename);
+        if (found) return found;
+        return {
+          name: filename,
+          url: `https://github.com/${REPO}/releases/download/${state.tag}/${filename}`,
+          size: null
+        };
+      }
+
+      function formatSize(bytes) {
+        if (!bytes || bytes <= 0) return "";
+        const mb = bytes / (1024 * 1024);
+        return `${mb.toFixed(1)} MB`;
+      }
+
+      function osDisplayName(os) {
+        if (os === "macos") return "macOS";
+        if (os === "linux") return "Linux";
+        return "Windows";
+      }
+
+      function archDisplayName(os, arch) {
+        if (os === "macos") return arch === "arm64" ? "Apple Silicon (arm64)" : "Intel (x64)";
+        return arch === "arm64" ? "ARM64" : "x64 (64-bit)";
+      }
+
+      function renderDownloads() {
+        const t = I18N[state.lang];
+        const os = state.os;
+        const ver = state.version;
+
+        document.querySelectorAll(".tab-btn").forEach((btn) => {
+          btn.classList.toggle("active", btn.dataset.os === os);
+        });
+
+        const grid = document.getElementById("downloadGrid");
+        grid.replaceChildren();
+
+        const cards = [
+          {
+            kind: "gui",
+            title: t.guiTitle,
+            badge: t.guiBadge,
+            desc: os === "windows" ? t.guiDescWin : os === "macos" ? t.guiDescMac : t.guiDescLinux
+          },
+          {
+            kind: "cli",
+            title: t.cliTitle,
+            badge: t.cliBadge,
+            desc: os === "windows" ? t.cliDescWin : os === "macos" ? t.cliDescMac : t.cliDescLinux
+          }
+        ];
+
+        const archOrder = os === "macos" ? ["arm64", "x64"] : ["x64", "arm64"];
+
+        cards.forEach((card) => {
+          const el = document.createElement("div");
+          el.className = "dl-card";
+
+          const head = document.createElement("div");
+          head.className = "dl-card-head";
+          const h3 = document.createElement("h3");
+          h3.textContent = card.title;
+          const badge = document.createElement("span");
+          badge.className = "dl-badge";
+          badge.textContent = card.badge;
+          head.append(h3, badge);
+
+          const desc = document.createElement("p");
+          desc.className = "dl-desc";
+          desc.textContent = card.desc;
+
+          const list = document.createElement("div");
+          list.className = "arch-list";
+
+          archOrder.forEach((arch) => {
+            const filename = expectedName(card.kind, os, arch, ver);
+            const asset = resolveAsset(filename);
+            const row = document.createElement("div");
+            row.className = "arch-row";
+
+            const info = document.createElement("div");
+            info.className = "arch-info";
+            const archTitle = document.createElement("div");
+            archTitle.className = "arch-name";
+            const sizeStr = formatSize(asset.size);
+            archTitle.textContent = sizeStr
+              ? `${archDisplayName(os, arch)} · ${sizeStr}`
+              : archDisplayName(os, arch);
+            const fileEl = document.createElement("div");
+            fileEl.className = "arch-file";
+            fileEl.textContent = asset.name;
+            info.append(archTitle, fileEl);
+
+            const link = document.createElement("a");
+            link.className = "arch-btn";
+            link.href = asset.url;
+            link.textContent = t.dlBtn;
+
+            row.append(info, link);
+            list.appendChild(row);
+          });
+
+          el.append(head, desc, list);
+          grid.appendChild(el);
+        });
+
+        // Platform notes + verification commands
+        const noteEl = document.getElementById("osNoteText");
+        const verifyLabel = document.getElementById("verifyLabel");
+        const verifyCmd = document.getElementById("verifyCmd");
+        const extraBlock = document.getElementById("extraCmdBlock");
+        const extraLabel = document.getElementById("extraCmdLabel");
+        const extraCmd = document.getElementById("extraCmd");
+
+        const primaryFile = expectedName("gui", os, state.arch, ver);
+        verifyLabel.textContent = t.verifyLabel;
+
+        if (os === "windows") {
+          noteEl.textContent = t.osNoteWin;
+          verifyCmd.textContent = `certutil -hashfile ${primaryFile} SHA256`;
+          extraBlock.style.display = "none";
+        } else if (os === "macos") {
+          noteEl.textContent = t.osNoteMac;
+          verifyCmd.textContent = `shasum -a 256 ${primaryFile}`;
+          extraBlock.style.display = "block";
+          extraLabel.textContent = t.macGatekeeperLabel;
+          extraCmd.textContent = "xattr -cr ScanBMC.app";
+        } else {
+          noteEl.textContent = t.osNoteLinux;
+          verifyCmd.textContent = `sha256sum ${primaryFile}`;
+          extraBlock.style.display = "block";
+          extraLabel.textContent = t.linuxExtractLabel;
+          extraCmd.textContent = `tar -xzf ${primaryFile} && ./ScanBMC`;
+        }
+      }
+
+      function renderReleaseNotes() {
+        const t = I18N[state.lang];
+        const container = document.getElementById("releaseNotesContainer");
+        container.replaceChildren();
+
+        const lines = state.releaseNotesLines && state.releaseNotesLines.length > 0
+          ? state.releaseNotesLines
+          : t.fallbackNotes;
+
+        let ul = null;
+        lines.forEach((raw) => {
+          const line = raw.trim();
+          if (!line) return;
+          if (line.startsWith("### ") || line.startsWith("## ")) {
+            ul = null;
+            const h = document.createElement("div");
+            h.className = "release-notes-heading";
+            h.textContent = line.replace(/^#{2,3}\s+/, "");
+            container.appendChild(h);
+          } else {
+            if (!ul) {
+              ul = document.createElement("ul");
+              ul.className = "release-notes-list";
+              container.appendChild(ul);
+            }
+            const li = document.createElement("li");
+            li.textContent = line.replace(/^[-*]\s+/, "").replace(/`/g, "");
+            ul.appendChild(li);
+          }
+        });
+
+        const tip = document.createElement("p");
+        tip.className = "hero-meta";
+        tip.textContent = t.buildingNote;
+        container.appendChild(tip);
+      }
+
+      function render() {
+        const t = I18N[state.lang];
+        document.documentElement.lang = state.lang === "zh" ? "zh-CN" : "en";
+        document.getElementById("langToggle").textContent = state.lang === "zh" ? "English" : "简体中文";
+
+        document.querySelectorAll("[data-i18n]").forEach((el) => {
+          const key = el.getAttribute("data-i18n");
+          if (t[key]) el.textContent = t[key];
+        });
+
+        document.getElementById("versionPill").textContent = state.tag;
+        document.getElementById("statVersionVal").textContent = state.tag;
+        document.getElementById("statDateVal").textContent = state.publishedAt;
+        document.getElementById("statDetectedVal").textContent = `${osDisplayName(state.os)} (${state.arch})`;
+
+        const primaryFile = expectedName("gui", state.os, state.arch, state.version);
+        const primaryAsset = resolveAsset(primaryFile);
+        const primaryBtn = document.getElementById("primaryDownloadBtn");
+        primaryBtn.href = primaryAsset.url;
+        const sizeText = formatSize(primaryAsset.size);
+        document.getElementById("primaryDownloadLabel").textContent = sizeText
+          ? `${t.primaryPrefix} ${osDisplayName(state.os)} (${state.arch}) · ${sizeText}`
+          : `${t.primaryPrefix} ${osDisplayName(state.os)} (${state.arch})`;
+        document.getElementById("heroMeta").textContent = primaryAsset.name;
+
+        const checksumAsset = resolveAsset("SHA256SUMS.txt");
+        document.getElementById("checksumLink").href = checksumAsset.url;
+        document.getElementById("notesTitle").textContent = `${t.notesTitle} (${state.tag})`;
+
+        renderDownloads();
+        renderReleaseNotes();
+      }
+
+      async function fetchLatestRelease() {
+        try {
+          const resp = await fetch(`https://api.github.com/repos/${REPO}/releases/latest`, {
+            headers: { "Accept": "application/vnd.github+json" }
+          });
+          if (!resp.ok) return;
+          const data = await resp.json();
+          if (!data || !data.tag_name) return;
+
+          state.tag = data.tag_name;
+          state.version = data.tag_name.replace(/^v/, "");
+          if (data.published_at) {
+            state.publishedAt = data.published_at.slice(0, 10);
+          }
+
+          state.assetsByName.clear();
+          if (Array.isArray(data.assets)) {
+            data.assets.forEach((a) => {
+              if (a && a.name && a.browser_download_url) {
+                state.assetsByName.set(a.name, {
+                  name: a.name,
+                  url: a.browser_download_url,
+                  size: a.size || null
+                });
+              }
+            });
+          }
+
+          if (typeof data.body === "string" && data.body.trim()) {
+            const extracted = [];
+            let inChangelog = false;
+            for (const raw of data.body.split(/\r?\n/)) {
+              const line = raw.trim();
+              if (line.startsWith("## ScanBMC ")) continue;
+              if (line.startsWith("### 更新日志")) {
+                inChangelog = true;
+                continue;
+              }
+              if (inChangelog && (line.startsWith("### 桌面图形版") || line.startsWith("### 命令行版"))) {
+                break;
+              }
+              if (inChangelog || !data.body.includes("### 更新日志")) {
+                if (line.startsWith("### 桌面图形版") || line.startsWith("### 命令行版")) break;
+                extracted.push(line);
+              }
+            }
+            if (extracted.length > 0) {
+              state.releaseNotesLines = extracted.slice(0, 18);
+            }
+          }
+
+          render();
+        } catch {
+          // 离线或达到 GitHub API 速率限制时回退到本地内置版本清单
+        }
+      }
+
+      document.getElementById("langToggle").addEventListener("click", () => {
+        state.lang = state.lang === "zh" ? "en" : "zh";
+        render();
+      });
+
+      document.querySelectorAll(".tab-btn").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          state.os = btn.dataset.os;
+          if (state.os === "macos" && state.arch !== "arm64" && state.arch !== "x64") {
+            state.arch = "arm64";
+          }
+          render();
+        });
+      });
+
+      document.querySelectorAll("[data-copy-target]").forEach((btn) => {
+        btn.addEventListener("click", async () => {
+          const target = document.getElementById(btn.getAttribute("data-copy-target"));
+          if (!target) return;
+          try {
+            await navigator.clipboard.writeText(target.textContent || "");
+            const t = I18N[state.lang];
+            btn.textContent = t.copiedBtn;
+            setTimeout(() => { btn.textContent = I18N[state.lang].copyBtn; }, 1400);
+          } catch {}
+        });
+      });
+
+      detectPlatform();
+      render();
+      fetchLatestRelease();
+    })();
+  </script>
+</body>
+</html>

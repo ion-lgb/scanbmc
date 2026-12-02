@@ -10,7 +10,7 @@
 [![.NET](https://img.shields.io/badge/.NET-8.0%20Avalonia%20%2B%20CLI-512BD4?style=flat-square)](https://dotnet.microsoft.com/download/dotnet/8.0)
 [![License](https://img.shields.io/github/license/ion-lgb/scanbmc?style=flat-square)](LICENSE)
 
-[English](README.md) | **简体中文**
+[English](README.md) | **简体中文** | [官方下载页](https://ion-lgb.github.io/scanbmc/)
 
 </div>
 
@@ -64,7 +64,7 @@
 
 ## 下载与使用
 
-前往 [GitHub Releases](https://github.com/ion-lgb/scanbmc/releases) 下载对应平台独立包（均无需预先安装 .NET 运行时）：
+打开 [**ScanBMC 官方下载页**](https://ion-lgb.github.io/scanbmc/)（自动识别系统与架构）或前往 [GitHub Releases](https://github.com/ion-lgb/scanbmc/releases) 下载对应平台独立包（均无需预先安装 .NET 运行时）：
 
 | 平台与架构 | 桌面图形版 (GUI) | 命令行版 (CLI) |
 | :--- | :--- | :--- |

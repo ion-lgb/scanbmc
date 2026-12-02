@@ -10,7 +10,7 @@
 [![.NET](https://img.shields.io/badge/.NET-8.0%20Avalonia%20%2B%20CLI-512BD4?style=flat-square)](https://dotnet.microsoft.com/download/dotnet/8.0)
 [![License](https://img.shields.io/github/license/ion-lgb/scanbmc?style=flat-square)](LICENSE)
 
-**English** | [简体中文](README.zh-CN.md)
+**English** | [简体中文](README.zh-CN.md) | [Download Page](https://ion-lgb.github.io/scanbmc/)
 
 </div>
 
@@ -64,7 +64,7 @@ Evidence is weighted from strongest to weakest; only verified management protoco
 
 ## Download & Usage
 
-Download self-contained binaries from [GitHub Releases](https://github.com/ion-lgb/scanbmc/releases) (no .NET runtime installation required):
+Visit the [**ScanBMC Download Page**](https://ion-lgb.github.io/scanbmc/) (auto-detects your OS & architecture) or download self-contained binaries from [GitHub Releases](https://github.com/ion-lgb/scanbmc/releases) (no .NET runtime installation required):
 
 | Platform & Arch | Desktop GUI | Command-Line (`scanbmc-cli`) |
 | :--- | :--- | :--- |
