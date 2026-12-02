@@ -192,7 +192,14 @@ public static class Classifier
 
         // 证据 4：端口组合（弱）
         var openTcp = host.Ports.Select(p => p.Port).ToHashSet();
-        if (string.IsNullOrEmpty(confidence) && openTcp.Count > 0)
+        bool hasAppEvidence = host.Ipmi is not null ||
+            host.AsfPong ||
+            host.DeviceId is not null ||
+            host.Redfish is not null ||
+            host.Web.Count > 0 ||
+            host.Ports.Any(p => !string.IsNullOrEmpty(p.Banner));
+
+        if (string.IsNullOrEmpty(confidence) && openTcp.Count > 0 && !(openTcp.Count >= 6 && !hasAppEvidence))
         {
             if (openTcp.Contains(ScanConstants.IpmiUdpPort))
             {

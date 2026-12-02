@@ -454,7 +454,10 @@ public partial class MainWindow : Window
                 ? $"已停止（耗时 {sw.Elapsed.TotalSeconds:F1}s）"
                 : $"扫描完成：{string.Join(", ", usedSpecs)}，耗时 {sw.Elapsed.TotalSeconds:F1}s";
 
-            SummaryText.Text = $"目标 {targets.Count}   ·   存活 {alive}   ·   BMC {bmc}   ·   告警 {warned}";
+            string proxyNote = stats.ProxyFiltered > 0
+                ? $"   ·   已过滤代理假开放 {stats.ProxyFiltered}"
+                : "";
+            SummaryText.Text = $"目标 {targets.Count}   ·   存活 {alive}   ·   BMC {bmc}   ·   告警 {warned}{proxyNote}";
 
             if (stats.IsDegraded && !scanCts.IsCancellationRequested)
             {

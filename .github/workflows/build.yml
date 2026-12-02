@@ -266,6 +266,9 @@ jobs:
     runs-on: ubuntu-latest
 
     steps:
+      - name: 检出代码
+        uses: actions/checkout@v4
+
       - name: 计算版本号
         shell: bash
         run: echo "VER=${GITHUB_REF_NAME#v}" >> "$GITHUB_ENV"
@@ -283,19 +286,40 @@ jobs:
           sha256sum * > SHA256SUMS.txt
           cat SHA256SUMS.txt
 
+      - name: 生成发布说明
+        shell: bash
+        run: |
+          {
+            echo "## ScanBMC ${VER} — Windows / macOS / Linux 跨平台发布 (.NET 8 + Avalonia UI + CLI)"
+            echo ""
+            if [ -f CHANGELOG.md ]; then
+              NOTES=$(awk -v ver="## v${VER}" '
+                { gsub(/\r$/, "") }
+                $0 == ver || index($0, ver " ") == 1 { in_sec = 1; next }
+                /^## / && in_sec { exit }
+                in_sec { print }
+              ' CHANGELOG.md)
+              if [ -n "${NOTES}" ]; then
+                echo "### 更新日志"
+                echo ""
+                printf '%s\n' "${NOTES}"
+                echo ""
+              fi
+            fi
+            echo "### 桌面图形版 (GUI)"
+            echo "- **Windows (x64 / arm64)**：\`ScanBMC-${VER}-windows-x64.exe\` / \`windows-arm64.exe\`（独立单文件，双击即用）"
+            echo "- **macOS (Apple Silicon / Intel)**：\`ScanBMC-${VER}-macos-arm64.zip\` / \`macos-x64.zip\`（解压得到 \`ScanBMC.app\`；若首次打开受 Gatekeeper 拦截，可执行 \`xattr -cr ScanBMC.app\` 后再打开）"
+            echo "- **Linux (x64 / arm64)**：\`ScanBMC-${VER}-linux-x64.tar.gz\` / \`linux-arm64.tar.gz\`（内含单文件 \`ScanBMC\`、\`scanbmc.png\` 与 \`.desktop\` 文件）"
+            echo ""
+            echo "### 命令行版 (CLI)"
+            echo "- 对应各平台 \`scanbmc-cli-${VER}-<os>-<arch>.*\`，适合无桌面服务器终端扫描与 JSON/CSV 自动化导出。"
+          } > release_notes.md
+          cat release_notes.md
+
       - name: 发布到 GitHub Releases
         uses: softprops/action-gh-release@v2
         with:
           files: release_artifacts/*
           name: ScanBMC ${{ env.VER }}
           generate_release_notes: true
-          body: |
-            ## ScanBMC ${{ env.VER }} — Windows / macOS / Linux 跨平台发布 (.NET 8 + Avalonia UI + CLI)
-
-            ### 桌面图形版 (GUI)
-            - **Windows (x64 / arm64)**：`ScanBMC-${{ env.VER }}-windows-x64.exe` / `windows-arm64.exe`（独立单文件，双击即用）
-            - **macOS (Apple Silicon / Intel)**：`ScanBMC-${{ env.VER }}-macos-arm64.zip` / `macos-x64.zip`（解压得到 `ScanBMC.app`；若首次打开受 Gatekeeper 拦截，可执行 `xattr -cr ScanBMC.app` 后再打开）
-            - **Linux (x64 / arm64)**：`ScanBMC-${{ env.VER }}-linux-x64.tar.gz` / `linux-arm64.tar.gz`（内含单文件 `ScanBMC`、`scanbmc.png` 与 `.desktop` 文件）
-
-            ### 命令行版 (CLI)
-            - 对应各平台 `scanbmc-cli-${{ env.VER }}-<os>-<arch>.*`，适合无桌面服务器终端扫描与 JSON/CSV 自动化导出。
+          body_path: release_notes.md

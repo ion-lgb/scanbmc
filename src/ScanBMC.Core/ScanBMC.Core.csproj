@@ -8,4 +8,8 @@
     <RootNamespace>ScanBMC.Core</RootNamespace>
   </PropertyGroup>
 
+  <ItemGroup>
+    <InternalsVisibleTo Include="ScanBMC.Core.Tests" />
+  </ItemGroup>
+
 </Project>

@@ -164,7 +164,12 @@ internal static class Program
             }
 
             if (!opts.Quiet)
-                await Console.Error.WriteLineAsync($"完成：目标 {targets.Count} · 存活 {alive} · BMC {bmc} · 告警 {warned} · 耗时 {sw.Elapsed.TotalSeconds:F1}s");
+            {
+                string proxyNote = stats.ProxyFiltered > 0
+                    ? $" · 已过滤代理假开放 {stats.ProxyFiltered}"
+                    : "";
+                await Console.Error.WriteLineAsync($"完成：目标 {targets.Count} · 存活 {alive} · BMC {bmc} · 告警 {warned}{proxyNote} · 耗时 {sw.Elapsed.TotalSeconds:F1}s");
+            }
 
             if (stats.IsDegraded && !cts.IsCancellationRequested)
             {

@@ -1,4 +1,5 @@
 using System.IO.Compression;
+using System.Net;
 using System.Net.Security;
 using System.Net.Sockets;
 using System.Security.Authentication;
@@ -11,6 +12,38 @@ namespace ScanBMC.Core;
 
 public static partial class HttpProbe
 {
+    private static readonly TimeSpan UnframedIdleReadTimeout = TimeSpan.FromMilliseconds(350);
+
+    private readonly record struct HttpFrameStatus(
+        bool HeadersComplete,
+        bool IsComplete,
+        bool HasKnownFraming,
+        bool CanReuseConnection);
+
+    private sealed class HttpConnection : IAsyncDisposable
+    {
+        public TcpClient Tcp { get; }
+        public SslStream? Ssl { get; }
+        public Stream Stream { get; }
+        public CertInfo? Cert { get; }
+        public bool UsedLegacyTls { get; }
+
+        public HttpConnection(TcpClient tcp, SslStream? ssl, Stream stream, CertInfo? cert, bool usedLegacyTls)
+        {
+            Tcp = tcp;
+            Ssl = ssl;
+            Stream = stream;
+            Cert = cert;
+            UsedLegacyTls = usedLegacyTls;
+        }
+
+        public async ValueTask DisposeAsync()
+        {
+            if (Ssl is not null)
+                await Ssl.DisposeAsync().ConfigureAwait(false);
+            Tcp.Dispose();
+        }
+    }
     [GeneratedRegex(@"HTTP/\d\.\d\s+(\d{3})")]
     private static partial Regex StatusLineRegex();
 
@@ -156,50 +189,105 @@ public static partial class HttpProbe
         }
     }
 
-    public static async Task<RawHttpResponse?> SendRequestAsync(
+    public static Task<RawHttpResponse?> SendRequestAsync(
         string ip,
         int port,
         bool tls,
         string path,
         TimeSpan timeout,
+        CancellationToken ct) =>
+        SendSingleRequestAsync(ip, port, tls, preferLegacyTls: false, path, timeout, timeout, ct);
+
+    private static async Task<RawHttpResponse?> SendSingleRequestAsync(
+        string ip,
+        int port,
+        bool tls,
+        bool preferLegacyTls,
+        string path,
+        TimeSpan timeout,
+        TimeSpan connectTimeout,
         CancellationToken ct)
     {
         var deadline = DateTime.UtcNow + timeout;
-        var (resp, tlsFailed) = await SendRequestOnceAsync(ip, port, tls, legacyTlsFallback: false, path, timeout, ct)
-            .ConfigureAwait(false);
-        if (resp is not null || !tls || !tlsFailed || ct.IsCancellationRequested)
+        var (conn, effectiveDeadline) = await OpenConnectionWithFallbackAsync(
+            ip, port, tls, preferLegacyTls, connectTimeout, deadline, ct).ConfigureAwait(false);
+        if (conn is null)
+            return null;
+
+        try
+        {
+            var (resp, _) = await SendRequestOnConnectionAsync(
+                conn, ip, path, keepAlive: false, effectiveDeadline, ct).ConfigureAwait(false);
             return resp;
+        }
+        finally
+        {
+            await conn.DisposeAsync().ConfigureAwait(false);
+        }
+    }
+
+    private static async Task<(HttpConnection? Connection, DateTime EffectiveDeadline)> OpenConnectionWithFallbackAsync(
+        string ip,
+        int port,
+        bool tls,
+        bool preferLegacyTls,
+        TimeSpan connectTimeout,
+        DateTime deadline,
+        CancellationToken ct)
+    {
+        var (conn, tlsFailed) = await OpenConnectionOnceAsync(
+            ip, port, tls, preferLegacyTls, connectTimeout, deadline, ct).ConfigureAwait(false);
+        if (conn is not null || !tls || preferLegacyTls || !tlsFailed || ct.IsCancellationRequested)
+            return (conn, deadline);
 
         var remain = deadline - DateTime.UtcNow;
         var fallbackTimeout = remain > TimeSpan.FromMilliseconds(300) ? remain : TimeSpan.FromMilliseconds(300);
-        var (fallbackResp, _) = await SendRequestOnceAsync(ip, port, tls: true, legacyTlsFallback: true, path, fallbackTimeout, ct)
-            .ConfigureAwait(false);
-        return fallbackResp;
+        var fallbackDeadline = DateTime.UtcNow + fallbackTimeout;
+        var (fallbackConn, _) = await OpenConnectionOnceAsync(
+            ip, port, tls: true, legacyTlsFallback: true, connectTimeout, fallbackDeadline, ct).ConfigureAwait(false);
+        return (fallbackConn, fallbackDeadline);
     }
 
-    private static async Task<(RawHttpResponse? Response, bool TlsHandshakeFailed)> SendRequestOnceAsync(
+    private static async Task<(HttpConnection? Connection, bool TlsHandshakeFailed)> OpenConnectionOnceAsync(
         string ip,
         int port,
         bool tls,
         bool legacyTlsFallback,
-        string path,
-        TimeSpan timeout,
+        TimeSpan connectTimeout,
+        DateTime deadline,
         CancellationToken ct)
     {
-        using var linked = CancellationTokenSource.CreateLinkedTokenSource(ct);
-        linked.CancelAfter(timeout);
+        var remaining = deadline - DateTime.UtcNow;
+        if (remaining <= TimeSpan.Zero || ct.IsCancellationRequested)
+            return (null, false);
 
-        using var tcp = new TcpClient(AddressFamily.InterNetwork);
+        var tcp = new TcpClient(AddressFamily.InterNetwork);
         SslStream? ssl = null;
         bool tlsAuthenticating = false;
         try
         {
-            await tcp.ConnectAsync(ip, port, linked.Token).ConfigureAwait(false);
+            TimeSpan tcpTimeout = connectTimeout < remaining ? connectTimeout : remaining;
+            using (var connectCts = CancellationTokenSource.CreateLinkedTokenSource(ct))
+            {
+                connectCts.CancelAfter(tcpTimeout);
+                if (IPAddress.TryParse(ip, out var ipAddr))
+                    await tcp.ConnectAsync(ipAddr, port, connectCts.Token).ConfigureAwait(false);
+                else
+                    await tcp.ConnectAsync(ip, port, connectCts.Token).ConfigureAwait(false);
+            }
+
             Stream stream = tcp.GetStream();
             CertInfo? certInfo = null;
 
             if (tls)
             {
+                var authRemaining = deadline - DateTime.UtcNow;
+                if (authRemaining <= TimeSpan.Zero)
+                {
+                    tcp.Dispose();
+                    return (null, false);
+                }
+
                 ssl = new SslStream(stream, leaveInnerStreamOpen: true, (_, cert, _, _) =>
                 {
                     certInfo = ExtractCertInfo(cert);
@@ -229,63 +317,129 @@ public static partial class HttpProbe
 #pragma warning restore SYSLIB0039
                 }
 
+                using var authCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
+                authCts.CancelAfter(authRemaining);
                 tlsAuthenticating = true;
-                await ssl.AuthenticateAsClientAsync(sslOpts, linked.Token).ConfigureAwait(false);
+                await ssl.AuthenticateAsClientAsync(sslOpts, authCts.Token).ConfigureAwait(false);
                 tlsAuthenticating = false;
                 certInfo ??= ExtractCertInfo(ssl.RemoteCertificate);
                 stream = ssl;
             }
 
-            string host = ip.Contains(':') ? $"[{ip}]" : ip;
-            byte[] reqBytes = Encoding.ASCII.GetBytes(
-                $"GET {path} HTTP/1.1\r\n" +
-                $"Host: {host}\r\n" +
-                $"User-Agent: scanbmc/{ScanConstants.Version}\r\n" +
-                "Accept: */*\r\n" +
-                "Accept-Encoding: gzip, deflate\r\n" +
-                "Connection: close\r\n\r\n");
-
-            await stream.WriteAsync(reqBytes, linked.Token).ConfigureAwait(false);
-            await stream.FlushAsync(linked.Token).ConfigureAwait(false);
-
-            using var ms = new MemoryStream();
-            byte[] buffer = new byte[4096];
-            while (ms.Length < 16384)
-            {
-                int read;
-                try
-                {
-                    read = await stream.ReadAsync(buffer, linked.Token).ConfigureAwait(false);
-                }
-                catch
-                {
-                    break;
-                }
-                if (read <= 0) break;
-                ms.Write(buffer, 0, read);
-
-                if (IsHttpResponseComplete(ms))
-                    break;
-            }
-
-            byte[] raw = ms.ToArray();
-            if (raw.Length == 0) return (null, false);
-
-            return (ParseRawHttp(raw, certInfo), false);
+            return (new HttpConnection(tcp, ssl, stream, certInfo, legacyTlsFallback), false);
         }
         catch (Exception ex) when (tlsAuthenticating && ex is AuthenticationException or IOException or PlatformNotSupportedException)
         {
+            if (ssl is not null)
+                await ssl.DisposeAsync().ConfigureAwait(false);
+            tcp.Dispose();
             return (null, true);
+        }
+        catch
+        {
+            if (ssl is not null)
+                await ssl.DisposeAsync().ConfigureAwait(false);
+            tcp.Dispose();
+            return (null, false);
+        }
+    }
+
+    private static byte[] BuildRequestBytes(string ip, string path, bool keepAlive)
+    {
+        string host = ip.Contains(':') ? $"[{ip}]" : ip;
+        string connHeader = keepAlive ? "keep-alive" : "close";
+        return Encoding.ASCII.GetBytes(
+            $"GET {path} HTTP/1.1\r\n" +
+            $"Host: {host}\r\n" +
+            $"User-Agent: scanbmc/{ScanConstants.Version}\r\n" +
+            "Accept: */*\r\n" +
+            "Accept-Encoding: gzip, deflate\r\n" +
+            $"Connection: {connHeader}\r\n\r\n");
+    }
+
+    private static async Task<(RawHttpResponse? Response, bool CanReuse)> SendRequestOnConnectionAsync(
+        HttpConnection conn,
+        string ip,
+        string path,
+        bool keepAlive,
+        DateTime deadline,
+        CancellationToken ct)
+    {
+        var remaining = deadline - DateTime.UtcNow;
+        if (remaining <= TimeSpan.Zero || ct.IsCancellationRequested)
+            return (null, false);
+
+        try
+        {
+            byte[] reqBytes = BuildRequestBytes(ip, path, keepAlive);
+            using (var writeCts = CancellationTokenSource.CreateLinkedTokenSource(ct))
+            {
+                writeCts.CancelAfter(remaining);
+                await conn.Stream.WriteAsync(reqBytes, writeCts.Token).ConfigureAwait(false);
+                await conn.Stream.FlushAsync(writeCts.Token).ConfigureAwait(false);
+            }
+
+            return await ReadHttpResponseAsync(conn.Stream, deadline, conn.Cert, ct).ConfigureAwait(false);
         }
         catch
         {
             return (null, false);
         }
-        finally
+    }
+
+    private static async Task<(RawHttpResponse? Response, bool CanReuse)> ReadHttpResponseAsync(
+        Stream stream,
+        DateTime deadline,
+        CertInfo? certInfo,
+        CancellationToken ct)
+    {
+        using var ms = new MemoryStream();
+        byte[] buffer = new byte[4096];
+        HttpFrameStatus frame = default;
+        bool eof = false;
+
+        while (ms.Length < 16384)
         {
-            if (ssl is not null)
-                await ssl.DisposeAsync().ConfigureAwait(false);
+            var remaining = deadline - DateTime.UtcNow;
+            if (remaining <= TimeSpan.Zero)
+                break;
+
+            // 无 Content-Length / chunked 的响应若服务端未主动断开，短空闲即视为已收完，避免死等完整超时
+            TimeSpan readTimeout = frame.HeadersComplete && !frame.HasKnownFraming && remaining > UnframedIdleReadTimeout
+                ? UnframedIdleReadTimeout
+                : remaining;
+
+            using var readCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
+            readCts.CancelAfter(readTimeout);
+
+            int read;
+            try
+            {
+                read = await stream.ReadAsync(buffer, readCts.Token).ConfigureAwait(false);
+            }
+            catch
+            {
+                break;
+            }
+
+            if (read <= 0)
+            {
+                eof = true;
+                break;
+            }
+
+            ms.Write(buffer, 0, read);
+            frame = InspectHttpFrame(ms);
+            if (frame.IsComplete)
+                break;
         }
+
+        byte[] raw = ms.ToArray();
+        if (raw.Length == 0)
+            return (null, false);
+
+        bool canReuse = !eof && frame.IsComplete && frame.CanReuseConnection;
+        return (ParseRawHttp(raw, certInfo), canReuse);
     }
 
     public static RawHttpResponse ParseRawHttp(byte[] raw, CertInfo? certInfo)
@@ -340,28 +494,39 @@ public static partial class HttpProbe
         };
     }
 
-    private static bool IsHttpResponseComplete(MemoryStream ms)
+    private static HttpFrameStatus InspectHttpFrame(MemoryStream ms)
     {
         if (!ms.TryGetBuffer(out var seg))
-            return false;
+            return default;
 
         ReadOnlySpan<byte> data = seg.AsSpan();
         int sepIdx = data.IndexOf("\r\n\r\n"u8);
         if (sepIdx < 0)
-            return false;
+            return default;
 
         int bodyStart = sepIdx + 4;
         int bodyLen = data.Length - bodyStart;
         string headText = Encoding.Latin1.GetString(data[..sepIdx]);
+        string[] lines = headText.Split("\r\n");
+        string statusLine = lines.Length > 0 ? lines[0] : "";
+
+        bool isHttp10 = statusLine.StartsWith("HTTP/1.0", StringComparison.OrdinalIgnoreCase);
+        int status = 0;
+        var sm = StatusLineRegex().Match(statusLine);
+        if (sm.Success)
+            int.TryParse(sm.Groups[1].Value, out status);
 
         long contentLength = -1;
         bool isChunked = false;
-        foreach (var rawLine in headText.Split("\r\n"))
+        bool connClose = false;
+        bool connKeepAlive = false;
+
+        for (int i = 1; i < lines.Length; i++)
         {
-            int colon = rawLine.IndexOf(':');
+            int colon = lines[i].IndexOf(':');
             if (colon <= 0) continue;
-            string name = rawLine[..colon].Trim();
-            string val = rawLine[(colon + 1)..].Trim();
+            string name = lines[i][..colon].Trim();
+            string val = lines[i][(colon + 1)..].Trim();
             if (name.Equals("Content-Length", StringComparison.OrdinalIgnoreCase))
             {
                 if (long.TryParse(val, out long len) && len >= 0)
@@ -372,33 +537,37 @@ public static partial class HttpProbe
             {
                 isChunked = true;
             }
+            else if (name.Equals("Connection", StringComparison.OrdinalIgnoreCase))
+            {
+                if (val.Contains("close", StringComparison.OrdinalIgnoreCase))
+                    connClose = true;
+                if (val.Contains("keep-alive", StringComparison.OrdinalIgnoreCase))
+                    connKeepAlive = true;
+            }
         }
+
+        bool serverRequestsClose = connClose || (isHttp10 && !connKeepAlive);
+
+        // RFC 9112: 1xx / 204 / 304 响应无消息体
+        if ((status >= 100 && status < 200) || status == 204 || status == 304)
+            return new HttpFrameStatus(true, true, true, !serverRequestsClose && bodyLen == 0);
 
         if (contentLength >= 0)
-            return bodyLen >= contentLength;
+            return new HttpFrameStatus(true, bodyLen >= contentLength, true, !serverRequestsClose && bodyLen == contentLength);
 
-        if (isChunked && bodyLen >= 5)
+        if (isChunked)
         {
             ReadOnlySpan<byte> body = data[bodyStart..];
-            if (body.StartsWith("0\r\n\r\n"u8) || body.IndexOf("\r\n0\r\n\r\n"u8) >= 0)
-                return true;
+            bool chunkDone = bodyLen >= 5 && (body.StartsWith("0\r\n\r\n"u8) || body.IndexOf("\r\n0\r\n\r\n"u8) >= 0);
+            bool cleanEnd = chunkDone && (body.SequenceEqual("0\r\n\r\n"u8) || body.EndsWith("\r\n0\r\n\r\n"u8));
+            return new HttpFrameStatus(true, chunkDone, true, !serverRequestsClose && cleanEnd);
         }
 
-        return false;
+        return new HttpFrameStatus(true, false, false, false);
     }
 
-    public static async Task<WebInfo?> ProbeWebAsync(
-        string ip, int port, bool tls, TimeSpan timeout, int retries, CancellationToken ct)
+    private static WebInfo BuildWebInfo(int port, bool tls, RawHttpResponse resp)
     {
-        RawHttpResponse? resp = null;
-        for (int i = 0; i <= retries; i++)
-        {
-            if (ct.IsCancellationRequested) return null;
-            resp = await SendRequestAsync(ip, port, tls, "/", timeout, ct).ConfigureAwait(false);
-            if (resp is not null) break;
-        }
-        if (resp is null) return null;
-
         resp.Headers.TryGetValue("server", out var server);
         resp.Headers.TryGetValue("location", out var location);
         resp.Headers.TryGetValue("www-authenticate", out var realm);
@@ -419,6 +588,19 @@ public static partial class HttpProbe
             Cert = resp.Cert,
             Haystack = haystack,
         };
+    }
+
+    public static async Task<WebInfo?> ProbeWebAsync(
+        string ip, int port, bool tls, TimeSpan timeout, int retries, CancellationToken ct)
+    {
+        RawHttpResponse? resp = null;
+        for (int i = 0; i <= retries; i++)
+        {
+            if (ct.IsCancellationRequested) return null;
+            resp = await SendRequestAsync(ip, port, tls, "/", timeout, ct).ConfigureAwait(false);
+            if (resp is not null) break;
+        }
+        return resp is null ? null : BuildWebInfo(port, tls, resp);
     }
 
     private static readonly string[] RedfishCollectionKeys =
@@ -567,5 +749,118 @@ public static partial class HttpProbe
             if (resp is not null) break;
         }
         return resp is null ? null : ParseRedfishResponse(port, resp);
+    }
+
+    public static async Task<(WebInfo? Web, RedfishInfo? Redfish)> ProbePortAsync(
+        string ip,
+        int port,
+        bool tls,
+        bool probeWeb,
+        bool probeRedfish,
+        bool skipRedfishOnHttpsRedirect,
+        TimeSpan timeout,
+        TimeSpan connectTimeout,
+        int retries,
+        CancellationToken ct)
+    {
+        if (!probeWeb && !probeRedfish)
+            return (null, null);
+
+        if (!probeWeb)
+        {
+            RawHttpResponse? rfOnly = null;
+            for (int i = 0; i <= retries; i++)
+            {
+                if (ct.IsCancellationRequested) return (null, null);
+                rfOnly = await SendSingleRequestAsync(
+                    ip, port, tls, preferLegacyTls: false, "/redfish/v1/", timeout, connectTimeout, ct).ConfigureAwait(false);
+                if (rfOnly is not null) break;
+            }
+            return (null, rfOnly is null ? null : ParseRedfishResponse(port, rfOnly));
+        }
+
+        if (!probeRedfish)
+        {
+            RawHttpResponse? webOnly = null;
+            for (int i = 0; i <= retries; i++)
+            {
+                if (ct.IsCancellationRequested) return (null, null);
+                webOnly = await SendSingleRequestAsync(
+                    ip, port, tls, preferLegacyTls: false, "/", timeout, connectTimeout, ct).ConfigureAwait(false);
+                if (webOnly is not null) break;
+            }
+            return (webOnly is null ? null : BuildWebInfo(port, tls, webOnly), null);
+        }
+
+        RawHttpResponse? webResp = null;
+        HttpConnection? reusableConn = null;
+        bool usedLegacyTls = false;
+
+        for (int i = 0; i <= retries; i++)
+        {
+            if (ct.IsCancellationRequested) return (null, null);
+            var deadline = DateTime.UtcNow + timeout;
+            var (conn, effectiveDeadline) = await OpenConnectionWithFallbackAsync(
+                ip, port, tls, preferLegacyTls: false, connectTimeout, deadline, ct).ConfigureAwait(false);
+            if (conn is null)
+                continue;
+
+            usedLegacyTls = conn.UsedLegacyTls;
+            var (resp, canReuse) = await SendRequestOnConnectionAsync(
+                conn, ip, "/", keepAlive: true, effectiveDeadline, ct).ConfigureAwait(false);
+            if (resp is not null)
+            {
+                webResp = resp;
+                if (canReuse)
+                    reusableConn = conn;
+                else
+                    await conn.DisposeAsync().ConfigureAwait(false);
+                break;
+            }
+
+            await conn.DisposeAsync().ConfigureAwait(false);
+        }
+
+        if (webResp is null)
+            return (null, null);
+
+        var web = BuildWebInfo(port, tls, webResp);
+
+        if (skipRedfishOnHttpsRedirect && !tls &&
+            web.Status is 301 or 302 or 307 or 308 &&
+            web.Location.StartsWith("https://", StringComparison.OrdinalIgnoreCase))
+        {
+            if (reusableConn is not null)
+                await reusableConn.DisposeAsync().ConfigureAwait(false);
+            return (web, null);
+        }
+
+        RawHttpResponse? rfResp = null;
+        if (reusableConn is not null)
+        {
+            try
+            {
+                var rfDeadline = DateTime.UtcNow + timeout;
+                (rfResp, _) = await SendRequestOnConnectionAsync(
+                    reusableConn, ip, "/redfish/v1/", keepAlive: false, rfDeadline, ct).ConfigureAwait(false);
+            }
+            finally
+            {
+                await reusableConn.DisposeAsync().ConfigureAwait(false);
+            }
+        }
+
+        if (rfResp is null && !ct.IsCancellationRequested)
+        {
+            for (int i = 0; i <= retries; i++)
+            {
+                if (ct.IsCancellationRequested) break;
+                rfResp = await SendSingleRequestAsync(
+                    ip, port, tls, preferLegacyTls: usedLegacyTls, "/redfish/v1/", timeout, connectTimeout, ct).ConfigureAwait(false);
+                if (rfResp is not null) break;
+            }
+        }
+
+        return (web, rfResp is null ? null : ParseRedfishResponse(port, rfResp));
     }
 }

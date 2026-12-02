@@ -207,6 +207,7 @@ public sealed class ScanConfig
     public int IpmiUdpPort { get; init; } = ScanConstants.IpmiUdpPort;
     public IReadOnlyDictionary<int, bool>? WebPortsOverride { get; init; }
     public IReadOnlySet<int>? RedfishPortsOverride { get; init; }
+    internal IReadOnlyList<int>? CanaryPortsOverride { get; init; }
 }
 
 public sealed record ScanProgress(int Done, int Total, string Phase);
@@ -251,6 +252,7 @@ public sealed class ProbeStats
     public int SystemicFailures => _counts.Where(kv => kv.Key.StartsWith("sys:", StringComparison.Ordinal)).Sum(kv => kv.Value);
     public int HostDown => _counts.Where(kv => kv.Key.StartsWith("hostdown:", StringComparison.Ordinal)).Sum(kv => kv.Value);
     public int Responded => _counts.GetValueOrDefault("open") + _counts.GetValueOrDefault("refused");
+    public int ProxyFiltered => _counts.GetValueOrDefault("proxy_fake_open");
 
     public double SystemicRatio => Total > 0 ? (double)SystemicFailures / Total : 0.0;
     public bool IsDegraded => SystemicRatio >= 0.5 && SystemicFailures > 0;

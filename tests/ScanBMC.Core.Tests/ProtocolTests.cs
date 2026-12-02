@@ -1,4 +1,6 @@
 using System.IO.Compression;
+using System.Net;
+using System.Net.NetworkInformation;
 using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
 using System.Text;
@@ -475,5 +477,45 @@ public class ProtocolTests
         Assert.Throws<FormatException>(() => CliOptions.Parse(new[] { "--all", "--warnings-only" }));
         Assert.Throws<FormatException>(() => CliOptions.Parse(new[] { "--concurrency", "99999" }));
         Assert.Throws<FormatException>(() => CliOptions.Parse(new[] { "--format", "yaml" }));
+    }
+
+    [Fact]
+    public void NetworkDiscovery_DetectsFakeIpAndProxyTunnelInterfaces()
+    {
+        Assert.True(NetworkDiscovery.ParseCidr("198.18.0.0/30").IsBenchmarkOrFakeIp);
+        Assert.True(NetworkDiscovery.ParseCidr("198.19.1.0/24").IsBenchmarkOrFakeIp);
+        Assert.False(NetworkDiscovery.ParseCidr("192.168.0.0/24").IsBenchmarkOrFakeIp);
+        Assert.False(NetworkDiscovery.ParseCidr("198.20.0.0/24").IsBenchmarkOrFakeIp);
+        Assert.False(NetworkDiscovery.ParseCidr("198.17.0.0/24").IsBenchmarkOrFakeIp);
+
+        Assert.True(NetworkDiscovery.IsProxyTunnelInterface(NetworkInterfaceType.Unknown, "Clash", "Clash Tunnel", 30));
+        Assert.True(NetworkDiscovery.IsProxyTunnelInterface(NetworkInterfaceType.Unknown, "Mihomo", "Meta Tunnel", 24));
+        Assert.True(NetworkDiscovery.IsProxyTunnelInterface(NetworkInterfaceType.Unknown, "sing-box", "tun", 30));
+        Assert.True(NetworkDiscovery.IsProxyTunnelInterface(NetworkInterfaceType.Unknown, "tun0", "Wintun Userspace Tunnel", 30));
+        Assert.False(NetworkDiscovery.IsProxyTunnelInterface(NetworkInterfaceType.Ethernet, "以太网", "Realtek PCIe GbE", 24));
+        Assert.False(NetworkDiscovery.IsProxyTunnelInterface(NetworkInterfaceType.Unknown, "wg0", "WireGuard Wintun Tunnel", 24));
+    }
+
+    [Fact]
+    public void Classifier_DoesNotClassifyAllPortsOpenWithoutAppEvidenceAsBmc()
+    {
+        var tarpitHost = new HostResult { Ip = "192.168.0.16" };
+        foreach (int p in new[] { 80, 443, 623, 5900, 5985, 5988, 5989, 17990 })
+            tarpitHost.Ports.Add(new PortResult { Port = p });
+
+        Classifier.Classify(tarpitHost);
+        Assert.False(tarpitHost.IsBmc);
+        Assert.Equal("", tarpitHost.Confidence);
+        Assert.Equal("", tarpitHost.Vendor);
+
+        // 存在至少一个 Web 响应或 Banner 时，仍允许正常进入端口组合弱判定
+        var webRespondedHost = new HostResult { Ip = "192.168.0.17" };
+        foreach (int p in new[] { 80, 443, 623, 5900, 5985, 5988, 5989, 17990 })
+            webRespondedHost.Ports.Add(new PortResult { Port = p });
+        webRespondedHost.Web.Add(new WebInfo { Port = 443, Scheme = "https", Status = 200 });
+
+        Classifier.Classify(webRespondedHost);
+        Assert.True(webRespondedHost.IsBmc);
+        Assert.Equal(ScanConstants.ConfPossible, webRespondedHost.Confidence);
     }
 }

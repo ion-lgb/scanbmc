@@ -16,6 +16,7 @@ public sealed record IPv4Cidr(uint Network, int PrefixLength)
 
     public bool IsLoopback => (Network & 0xFF000000u) == 0x7F000000u;
     public bool IsLinkLocal => (Network & 0xFFFF0000u) == 0xA9FE0000u;
+    public bool IsBenchmarkOrFakeIp => (Network & 0xFFFE0000u) == 0xC6120000u;
 
     public IEnumerable<uint> EnumerateHosts()
     {
@@ -361,6 +362,28 @@ public static partial class NetworkDiscovery
         return ports.ToList();
     }
 
+    internal static bool IsProxyTunnelInterface(NetworkInterfaceType type, string name, string description, int prefixLength)
+    {
+        _ = type;
+        string combined = $"{name} {description}";
+        if (combined.Contains("clash", StringComparison.OrdinalIgnoreCase) ||
+            combined.Contains("mihomo", StringComparison.OrdinalIgnoreCase) ||
+            combined.Contains("sing-box", StringComparison.OrdinalIgnoreCase) ||
+            combined.Contains("singbox", StringComparison.OrdinalIgnoreCase) ||
+            combined.Contains("flclash", StringComparison.OrdinalIgnoreCase) ||
+            combined.Contains("nekobox", StringComparison.OrdinalIgnoreCase) ||
+            combined.Contains("nekoray", StringComparison.OrdinalIgnoreCase) ||
+            combined.Contains("tun2socks", StringComparison.OrdinalIgnoreCase))
+        {
+            return true;
+        }
+
+        if (prefixLength >= 29 && combined.Contains("wintun", StringComparison.OrdinalIgnoreCase))
+            return true;
+
+        return false;
+    }
+
     /// <summary>直接使用 .NET 原生 NetworkInterface API 检测本机活动 IPv4 网段（精确获取真实掩码，无需解析 ipconfig/ifconfig 文本）。</summary>
     public static List<IPv4Cidr> DetectLocalNetworks()
     {
@@ -382,11 +405,12 @@ public static partial class NetworkDiscovery
                             if (ua.Address.AddressFamily != AddressFamily.InterNetwork) continue;
                             int prefix = ua.PrefixLength;
                             if (prefix is <= 0 or >= 31) continue;
+                            if (IsProxyTunnelInterface(ni.NetworkInterfaceType, ni.Name, ni.Description, prefix)) continue;
 
                             uint mask = ~((1u << (32 - prefix)) - 1u);
                             uint net = IpToUInt(ua.Address) & mask;
                             var cidr = new IPv4Cidr(net, prefix);
-                            if (cidr.IsLoopback || cidr.IsLinkLocal) continue;
+                            if (cidr.IsLoopback || cidr.IsLinkLocal || cidr.IsBenchmarkOrFakeIp) continue;
                             if (!result.Contains(cidr))
                                 result.Add(cidr);
                         }

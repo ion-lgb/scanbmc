@@ -6,6 +6,7 @@ publish/
 *.suo
 *.cache
 .vs/
+.avalonia-build-tasks/
 TestResults/
 *.log
 
